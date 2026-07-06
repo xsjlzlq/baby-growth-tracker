@@ -1,0 +1,1280 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[UTF8,heading=true]{ctex}
+\usepackage[top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{longtable}
+\usepackage{array}
+
+\hypersetup{hidelinks}
+\graphicspath{{images/}}
+
+\ctexset{
+  section/format = \Large\bfseries,
+  subsection/format = \large\bfseries,
+  subsubsection/format = \normalsize\bfseries,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{宝宝成长管理系统软件V1.0\quad 设计说明书}
+\fancyfoot[C]{第 \thepage\ 页\quad 共 \pageref{LastPage} 页}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.5pt}
+\fancypagestyle{plain}{\pagestyle{fancy}}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.3em}
+\renewcommand{\baselinestretch}{1.3}
+
+\newcommand{\screenshot}[2]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{images/#1}{%
+      \includegraphics[width=0.55\textwidth]{#1}
+    }{%
+      \fbox{\parbox{0.7\textwidth}{\centering 截图待补充\\文件名：#1}}
+    }
+    \caption{#2}
+  \end{figure}
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries 宝宝成长管理系统软件\quad 设计说明书}
+
+  \vspace{0.8em}
+  {\large 著作权人：赵立强}
+
+  \vspace{0.3em}
+  软件版本：V1.0\qquad 发布日期：未发表
+\end{center}
+
+\vspace{1.5em}
+
+\section{软件概述}
+
+\subsection{软件简介}
+
+宝宝成长管理系统软件是一套基于 Web 架构实现的家庭育儿信息管理系统，面向需要长期记录儿童成长过程的家庭用户。系统围绕宝宝基础档案、成长记录、疫苗接种、照片资料和成长报告等核心业务展开，通过浏览器即可完成数据维护、统计分析和结果展示。
+
+\subsection{开发背景}
+
+在实际育儿过程中，宝宝的基础资料、生长数据、接种记录和成长照片往往分散在纸质手册、聊天记录、相册和不同应用中，长期保存和集中回顾存在明显不便。针对这一痛点，软件通过统一的数据模型和界面入口，把档案维护、成长追踪、健康管理和汇总展示整合到同一系统中，帮助家长以结构化方式持续记录和管理成长信息。
+
+\subsection{设计目标}
+
+\begin{itemize}[leftmargin=2em]
+  \item 建立面向家庭使用的统一儿童成长档案管理平台。
+  \item 保障账号认证、数据归属校验和成长信息长期可维护。
+  \item 提供可视化统计和总结能力，提升数据查看效率与可读性。
+\end{itemize}
+
+\section{需求分析}
+
+\subsection{功能需求}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 支持用户注册、登录、会话保持和受保护页面访问控制。
+  \item 支持宝宝档案、成长记录、疫苗记录和照片资料的新增、查询、修改与删除。
+  \item 支持按宝宝生成成长图表和综合成长报告，用于查看阶段性成长情况。
+\end{enumerate}
+
+\subsection{性能需求}
+
+\begin{itemize}[leftmargin=2em]
+  \item 响应时间：普通查询和提交操作应在常规家庭网络环境下快速返回。
+  \item 并发支持：满足中小规模单用户或家庭级并发访问需要。
+  \item 资源占用：采用轻量化 Web 架构，适合常规开发机和服务器部署。
+\end{itemize}
+
+\subsection{安全需求}
+
+\begin{itemize}[leftmargin=2em]
+  \item 数据加密：登录凭证采用令牌方式传递，密码以哈希形式保存。
+  \item 权限控制：所有宝宝、成长记录、疫苗记录和照片访问均校验用户归属。
+  \item 防护措施：接口未授权时拒绝访问，前端未登录时强制跳转登录页。
+\end{itemize}
+
+\section{总体设计}
+
+\subsection{系统架构}
+
+系统采用前后端分离模式实现。前端基于 Vue 负责界面展示、表单校验、页面跳转和用户交互，后端基于 FastAPI 提供 REST 风格接口，并通过 SQLAlchemy 访问数据库。用户在浏览器中登录后，前端将令牌保存在本地并在后续请求中携带，后端通过依赖注入机制解析数据库会话与当前用户身份，再对业务数据进行读写和权限判断。照片上传功能通过文件存储与数据库记录结合的方式实现，成长图表和报告则在后端完成数据聚合后返回给前端展示。
+
+\subsection{模块划分}
+
+\begin{itemize}[leftmargin=2em]
+  \item 前端界面模块（baby\_growth\_frontend/src/views）：负责登录、首页、宝宝、成长记录、疫苗、照片、图表和报告页面。
+  \item 接口服务模块（baby\_growth\_api/app/api/v1）：负责身份认证、宝宝管理、成长记录、疫苗记录、照片管理和报告接口。
+  \item 数据模型模块（baby\_growth\_api/app/models、schemas、crud）：负责数据库结构、数据校验对象和增删改查逻辑。
+  \item 核心支撑模块（baby\_growth\_api/app/core、utils）：负责配置、数据库连接、安全处理和年龄计算等通用能力。
+\end{itemize}
+
+\subsection{技术选型}
+
+\begin{itemize}[leftmargin=2em]
+  \item 前端采用 Vue 3、TypeScript、Element Plus 和 ECharts 构建交互界面与图表展示。
+  \item 后端采用 FastAPI、SQLAlchemy、Pydantic、JWT 与 PassLib 处理接口、数据和认证。
+  \item 数据库以 SQLite/PostgreSQL 兼容方式设计，便于本地开发和后续扩展部署。
+\end{itemize}
+
+\subsection{运行环境}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{平台}：Windows、macOS、Linux。
+  \item \textbf{客户端}：支持 Chrome、Edge、Firefox 等现代浏览器。
+  \item \textbf{基础库版本}：FastAPI、SQLAlchemy、Vue 3、TypeScript、Element Plus、ECharts。
+\end{itemize}
+
+\section{详细设计}
+
+\subsection{baby\_growth\_api/app/main.py}
+
+\subsubsection{模块职责}
+
+该模块是后端应用启动入口，负责创建 FastAPI 实例、注册中间件、挂载静态文件目录以及统一引入 API 路由。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：运行时配置、路由对象、静态资源目录。
+  \item \textbf{输出}：可对外提供 HTTP 服务的应用实例。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块初始化时读取配置中的项目名称和接口前缀，启用跨域设置，自动创建照片上传目录，并将路由聚合对象统一挂载到 `/api/v1` 前缀下。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：应用实例和中间件配置。
+  \item \textbf{持久化}：照片文件写入 `uploads/photos` 目录。
+  \item \textbf{失效与刷新策略}：应用重启后重新加载配置并恢复路由。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`app.core.config`、`app.api.v1.api`。
+  \item \textbf{被依赖}：所有前端页面和客户端请求都通过该入口访问后端服务。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 创建 FastAPI 应用对象。
+  \item 注册 CORS 中间件与静态资源目录。
+  \item 引入并挂载 API 路由，等待外部请求进入。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/deps.py}
+
+\subsubsection{模块职责}
+
+该模块负责封装接口依赖，包括数据库会话提供、当前用户解析、激活用户校验和超级用户校验。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：请求头中的访问令牌、数据库会话工厂。
+  \item \textbf{输出}：数据库会话对象、当前登录用户对象或鉴权异常。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块通过 OAuth2 令牌依赖读取请求凭证，再结合 JWT 解码逻辑取得用户标识，并查询数据库确认用户存在和状态有效。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：请求级数据库连接和当前用户对象。
+  \item \textbf{持久化}：无额外持久化，依赖数据库原始数据。
+  \item \textbf{失效与刷新策略}：每次请求结束后自动关闭数据库会话。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`app.core.security`、`app.core.database`、`app.crud.user`。
+  \item \textbf{被依赖}：所有受保护的业务接口。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 创建数据库会话并注入接口上下文。
+  \item 解析并校验访问令牌。
+  \item 返回当前用户对象供后续业务接口使用。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/api.py}
+
+\subsubsection{模块职责}
+
+该模块负责聚合认证、用户、宝宝、成长记录、疫苗、报告和照片等子路由，形成统一接口入口。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：各业务子路由对象。
+  \item \textbf{输出}：统一的 APIRouter 路由容器。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块按功能领域为每一类业务指定独立的 URL 前缀和标签，保证接口访问路径清晰且易于扩展。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：路由对象及其前缀映射。
+  \item \textbf{持久化}：无。
+  \item \textbf{失效与刷新策略}：应用启动时加载一次，重启后重新生成。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`endpoints/auth.py`、`babies.py`、`records.py`、`vaccinations.py`、`reports.py`、`photos.py`。
+  \item \textbf{被依赖}：`app/main.py`。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 创建根路由容器。
+  \item 按业务前缀注册各子路由。
+  \item 将聚合后的路由对象暴露给应用入口。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/endpoints/auth.py}
+
+\subsubsection{模块职责}
+
+该模块负责用户注册、令牌登录和令牌校验接口，实现账户接入流程。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：用户注册信息、用户名密码表单、访问令牌。
+  \item \textbf{输出}：用户对象、访问令牌或认证失败信息。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+注册接口先检查邮箱是否已存在，再创建新用户；登录接口校验账号密码后签发带有效期的 JWT；测试接口则验证令牌可用性。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：请求中的表单数据和认证结果。
+  \item \textbf{持久化}：用户信息保存到数据库。
+  \item \textbf{失效与刷新策略}：令牌按有效期失效，需重新登录获取。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`crud.user`、`core.security`、`api.deps`。
+  \item \textbf{被依赖}：前端登录页和注册页。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 接收注册或登录请求参数。
+  \item 进行用户存在性、密码和状态校验。
+  \item 返回新用户信息或访问令牌供前端保存。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/endpoints/babies.py}
+
+\subsubsection{模块职责}
+
+该模块实现宝宝档案的查询、新增、修改、详情和删除接口。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：当前用户、宝宝档案数据、分页参数和宝宝编号。
+  \item \textbf{输出}：宝宝列表、单个宝宝对象或删除结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+列表查询仅返回当前用户归属的宝宝；新增时自动绑定当前账户；修改、详情和删除前都会检查目标宝宝是否存在且是否属于当前用户。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：分页参数、宝宝编号和当前用户信息。
+  \item \textbf{持久化}：宝宝档案写入数据库。
+  \item \textbf{失效与刷新策略}：每次读写后由前端重新请求最新数据。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`crud.baby`、`api.deps`、`models.User`。
+  \item \textbf{被依赖}：首页统计、宝宝列表页、宝宝详情页、成长记录和疫苗页面。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 校验当前访问用户身份。
+  \item 根据接口类型读取或写入宝宝档案数据。
+  \item 返回处理结果给前端页面刷新展示。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/endpoints/records.py}
+
+\subsubsection{模块职责}
+
+该模块实现成长记录的列表、创建、修改、详情、删除和图表数据生成接口。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：成长记录对象、宝宝编号、记录编号、分页参数。
+  \item \textbf{输出}：成长记录列表、单条记录、删除结果和图表数据结构。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块在新增、编辑和删除前先校验记录所属宝宝是否归当前用户管理；图表接口进一步从记录中筛选出身高和体重数据，并按日期升序排序后返回。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：记录对象、查询参数和图表数据数组。
+  \item \textbf{持久化}：成长记录保存到数据库。
+  \item \textbf{失效与刷新策略}：数据变更后由前端重新拉取记录列表和图表结果。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`crud.growth_record`、`crud.baby`、`models.GrowthRecord`。
+  \item \textbf{被依赖}：成长记录页面、成长图表页面、成长报告接口。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 接收成长记录相关请求并验证所属宝宝权限。
+  \item 执行列表查询、记录写入或数据更新删除。
+  \item 对图表场景将身高体重数据按类型分组并排序返回。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/endpoints/vaccinations.py}
+
+\subsubsection{模块职责}
+
+该模块负责疫苗记录的新增、查询、修改和删除业务。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：疫苗记录对象、记录编号、分页参数和当前用户。
+  \item \textbf{输出}：疫苗列表、单条疫苗记录或删除结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+列表接口先查询当前用户全部宝宝，再逐个汇总宝宝的疫苗记录；写操作在执行前均判断目标宝宝是否属于当前用户，以防越权操作。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：宝宝编号集合、疫苗记录对象。
+  \item \textbf{持久化}：疫苗记录保存在数据库。
+  \item \textbf{失效与刷新策略}：前端保存或删除后重新请求最新列表。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`crud.vaccination`、`crud.baby`。
+  \item \textbf{被依赖}：首页统计、疫苗页面、成长报告中的疫苗统计部分。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 读取当前用户及其宝宝集合。
+  \item 获取或修改对应宝宝的疫苗记录。
+  \item 返回业务结果并等待前端刷新显示。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/endpoints/photos.py}
+
+\subsubsection{模块职责}
+
+该模块负责照片上传、照片列表查询和照片删除业务。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：宝宝编号、照片元数据、上传文件、照片编号。
+  \item \textbf{输出}：照片列表、单张照片对象或删除结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+上传时模块根据原始文件扩展名生成唯一文件名，将二进制内容写入磁盘目录，再同步创建数据库记录；删除时先删数据库前会检查磁盘文件是否存在并移除。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：上传文件、表单字段和生成后的文件路径。
+  \item \textbf{持久化}：照片文件写入磁盘，照片信息写入数据库。
+  \item \textbf{失效与刷新策略}：删除操作后前端重新读取照片列表。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`crud.photo`、`crud.baby`、`uuid`、文件系统接口。
+  \item \textbf{被依赖}：照片上传页和照片画廊页。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 校验宝宝归属和上传参数。
+  \item 生成文件名并保存照片文件。
+  \item 写入数据库记录或执行删除并返回结果。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/api/v1/endpoints/reports.py}
+
+\subsubsection{模块职责}
+
+该模块负责生成单个宝宝的成长总结报告数据。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：宝宝编号、当前用户、成长记录集合和疫苗记录集合。
+  \item \textbf{输出}：宝宝信息、成长统计、疫苗统计、近期里程碑和近期日记组成的报告结构。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块将成长记录按身高、体重、里程碑和日记分类统计，提取最新测量值，调用年龄计算工具生成展示文本，并汇总接种数量和最近待接种时间，最终返回统一的报告对象。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：分类后的列表、最新数据和统计结果。
+  \item \textbf{持久化}：不直接持久化，基于数据库现有记录实时计算。
+  \item \textbf{失效与刷新策略}：每次请求重新按最新数据生成总结结果。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`crud.growth_record`、`crud.vaccination`、`utils/age_calculator.py`。
+  \item \textbf{被依赖}：成长报告页面。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 校验宝宝归属并读取成长记录与疫苗记录。
+  \item 分类整理统计数据并计算年龄、最新测量值和近期记录。
+  \item 输出统一结构供前端直接展示。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/core/config.py}
+
+\subsubsection{模块职责}
+
+该模块负责定义系统配置项，包括接口前缀、密钥、服务名称、跨域来源和管理员账户等参数。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：环境变量和默认配置值。
+  \item \textbf{输出}：统一的配置对象。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块通过配置类解析环境变量，并对跨域来源字段执行预处理，使其既支持字符串形式也支持列表形式输入。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：配置对象实例。
+  \item \textbf{持久化}：通过 `.env` 或环境变量配置外部注入。
+  \item \textbf{失效与刷新策略}：修改配置后需重启应用生效。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：Pydantic Settings。
+  \item \textbf{被依赖}：应用入口、认证模块和数据库模块。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 定义默认配置项。
+  \item 读取环境变量并完成格式转换。
+  \item 将配置对象提供给全局模块使用。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/core/database.py}
+
+\subsubsection{模块职责}
+
+该模块负责初始化数据库引擎、会话工厂和 ORM 基类。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：数据库连接串或默认数据库配置。
+  \item \textbf{输出}：数据库引擎、会话工厂和模型基类。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块根据连接配置创建数据库引擎，再通过会话工厂在接口请求期间提供独立数据库会话，实现对象与关系数据之间的映射。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：数据库引擎和 Session 工厂。
+  \item \textbf{持久化}：实际数据持久化到 SQLite 或 PostgreSQL。
+  \item \textbf{失效与刷新策略}：应用进程存活期间复用引擎，请求结束后释放会话。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：SQLAlchemy。
+  \item \textbf{被依赖}：模型层、依赖注入层、CRUD 层。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 创建 ORM 基类与数据库引擎。
+  \item 初始化会话工厂。
+  \item 为接口依赖和模型操作提供数据库访问能力。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/core/security.py}
+
+\subsubsection{模块职责}
+
+该模块负责密码哈希处理与访问令牌创建逻辑。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：用户密码、用户编号、过期时间和密钥配置。
+  \item \textbf{输出}：密码哈希结果、密码校验结果和 JWT 令牌。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块使用密码哈希库生成和校验密码摘要，并在登录成功后把用户标识写入 JWT 载荷中，生成带过期时间的访问令牌。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：临时密码字符串和令牌载荷。
+  \item \textbf{持久化}：哈希密码持久化到数据库，令牌由前端保存。
+  \item \textbf{失效与刷新策略}：令牌按过期时间自动失效。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：加密库和配置模块。
+  \item \textbf{被依赖}：认证接口和依赖注入鉴权逻辑。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 接收原始密码并生成哈希。
+  \item 登录时对密码进行校验。
+  \item 成功后生成签名令牌返回客户端。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/models}
+
+\subsubsection{模块职责}
+
+该目录定义用户、宝宝、成长记录、疫苗记录和照片等核心数据库模型及其关系。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：业务实体字段、表名和外键关系定义。
+  \item \textbf{输出}：可供 ORM 读写的数据库模型对象。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模型层通过主键、外键与关系映射定义用户和宝宝之间的一对多关系，以及宝宝与成长记录、疫苗记录、照片之间的一对多关系，为后续联表查询和归属判断提供基础。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：模型实例和关系字段。
+  \item \textbf{持久化}：所有实体都保存到数据库表中。
+  \item \textbf{失效与刷新策略}：通过会话提交、回滚与刷新同步最新数据库状态。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`core/database.py`。
+  \item \textbf{被依赖}：CRUD、接口层、统计和关系查询逻辑。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 定义表结构与字段类型。
+  \item 定义实体间关系映射。
+  \item 为 CRUD 和接口查询提供结构化数据基础。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/schemas}
+
+\subsubsection{模块职责}
+
+该目录负责定义接口输入输出所需的数据校验模型。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：前端提交的 JSON 表单和数据库返回的对象。
+  \item \textbf{输出}：经过校验的请求对象和标准化响应对象。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模式层根据不同业务场景拆分创建、更新、展示等多种结构，限制字段类型和必填规则，减少无效数据进入业务层。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：请求解析后的数据对象。
+  \item \textbf{持久化}：不直接持久化，仅作为接口边界对象。
+  \item \textbf{失效与刷新策略}：请求结束后释放。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：Pydantic。
+  \item \textbf{被依赖}：所有接口端点和认证逻辑。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 定义每类业务的输入输出结构。
+  \item 对请求参数做类型和字段约束。
+  \item 将验证结果交给接口层和 CRUD 层使用。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/crud}
+
+\subsubsection{模块职责}
+
+该目录封装数据库增删改查逻辑，减少接口层直接操作会话的复杂度。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：数据库会话、业务对象、主键和归属编号。
+  \item \textbf{输出}：数据库查询结果、创建对象、更新对象或删除结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+模块基于基础 CRUD 抽象扩展出用户、宝宝、成长记录、疫苗和照片的领域方法，例如按所有者读取宝宝、按宝宝读取成长记录、为宝宝创建疫苗记录等。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：会话对象和待提交实体。
+  \item \textbf{持久化}：对数据库实体执行提交和刷新。
+  \item \textbf{失效与刷新策略}：写操作提交后返回最新对象，失败时依赖会话回滚。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：`models` 与 `schemas`。
+  \item \textbf{被依赖}：各接口端点。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 接收接口层传入的会话和业务参数。
+  \item 执行数据库查询、创建、更新或删除逻辑。
+  \item 返回持久化后的实体供接口层响应。
+\end{enumerate}
+
+\subsection{baby\_growth\_api/app/utils/age\_calculator.py}
+
+\subsubsection{模块职责}
+
+该模块负责根据出生日期计算宝宝年龄月数和中文展示文本。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：宝宝出生日期。
+  \item \textbf{输出}：年龄月数和年龄展示字符串。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+算法以当前日期和出生日期计算总月数，并在不足整月时进行扣减；随后按是否超过 12 个月决定展示“月”或“岁+月”的组合格式。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：当前日期、总月数和格式化结果。
+  \item \textbf{持久化}：无。
+  \item \textbf{失效与刷新策略}：每次调用按当前日期即时计算。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：日期处理库。
+  \item \textbf{被依赖}：成长报告接口。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 读取当前日期与出生日期。
+  \item 计算年龄月数并判断是否需要跨年显示。
+  \item 返回月龄和可直接展示的年龄文本。
+\end{enumerate}
+
+\subsection{baby\_growth\_frontend/src/App.vue}
+
+\subsubsection{模块职责}
+
+该模块是前端应用根组件，负责承载全局路由视图出口。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：当前路由状态。
+  \item \textbf{输出}：对应页面组件的渲染结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+根组件不直接处理业务数据，而是通过 `router-view` 将当前路径映射到具体页面组件。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：无复杂本地状态。
+  \item \textbf{持久化}：无。
+  \item \textbf{失效与刷新策略}：路由变更时自动切换页面内容。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：前端路由系统。
+  \item \textbf{被依赖}：所有前端页面。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 加载应用根组件。
+  \item 根据当前路由决定显示目标页面。
+  \item 输出具体业务页面的渲染结果。
+\end{enumerate}
+
+\subsection{baby\_growth\_frontend/src/views/auth}
+
+\subsubsection{模块职责}
+
+该目录包含登录页和注册页，负责用户接入和身份认证入口。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：用户名、邮箱、密码等用户表单信息。
+  \item \textbf{输出}：登录结果、注册结果和跳转行为。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+页面基于表单组件实现必填校验，登录成功后保存令牌并跳转首页，注册成功后跳转登录页或直接进入后续使用流程。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：表单数据、校验状态、加载状态。
+  \item \textbf{持久化}：登录令牌保存在浏览器本地存储。
+  \item \textbf{失效与刷新策略}：令牌失效后重新登录获取。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：认证接口和路由跳转能力。
+  \item \textbf{被依赖}：所有受保护页面的访问前置条件。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 用户填写注册或登录表单。
+  \item 页面执行前端校验并发起认证接口请求。
+  \item 根据返回结果展示提示并跳转到目标页面。
+\end{enumerate}
+
+\screenshot{login.png}{登录页}
+\screenshot{register.png}{注册页}
+
+\subsection{baby\_growth\_frontend/src/views/dashboard/Dashboard.vue}
+
+\subsubsection{模块职责}
+
+该模块负责首页概览展示，为用户提供宝宝数量、成长记录数量、疫苗数量和最近记录等首页信息。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：宝宝列表、成长记录列表、疫苗列表和当前用户信息。
+  \item \textbf{输出}：统计卡片、最近记录时间线和快捷操作入口。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+页面在加载时并行请求三类数据，再基于数组长度生成统计卡片，并从成长记录中截取前五条作为最近记录展示。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：宝宝数组、记录数组、疫苗数组和加载状态。
+  \item \textbf{持久化}：用户登录信息由认证存储模块维护。
+  \item \textbf{失效与刷新策略}：页面进入时重新拉取概览数据。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：宝宝接口、成长记录接口、疫苗接口和登录状态。
+  \item \textbf{被依赖}：作为系统默认主页承接快速操作入口。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 页面挂载后并行加载三类业务数据。
+  \item 计算统计数值和最近记录列表。
+  \item 渲染首页卡片、时间线和快捷按钮。
+\end{enumerate}
+
+\screenshot{dashboard.png}{首页概览}
+
+\subsection{baby\_growth\_frontend/src/views/baby}
+
+\subsubsection{模块职责}
+
+该目录负责宝宝档案的列表、详情、新增和编辑页面。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：宝宝基础资料、健康信息、路由参数和用户操作。
+  \item \textbf{输出}：宝宝列表展示、详情展示及新增编辑结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+列表页调用宝宝接口获取所有档案；新增和编辑页以表单方式提交数据；详情页聚合档案信息与统计数据，为继续进入成长记录、疫苗和报告页面提供上下文。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：宝宝表单、列表数据、详情数据和加载状态。
+  \item \textbf{持久化}：档案数据保存到后端数据库。
+  \item \textbf{失效与刷新策略}：保存后返回列表或详情页重新拉取最新信息。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：宝宝接口和路由参数。
+  \item \textbf{被依赖}：成长记录、疫苗、照片和报告模块都以宝宝编号为主线。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 进入列表页查看全部宝宝。
+  \item 在新增或编辑页提交档案数据。
+  \item 保存后跳转回列表或详情页继续查看。
+\end{enumerate}
+
+\screenshot{baby-list.png}{宝宝列表页}
+\screenshot{add-baby.png}{新增宝宝页}
+\screenshot{baby-profile.png}{宝宝详情页}
+\screenshot{edit-baby.png}{编辑宝宝页}
+
+\subsection{baby\_growth\_frontend/src/views/records}
+
+\subsubsection{模块职责}
+
+该目录负责成长记录的列表、新增、编辑和成长报告页面。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：记录类型、数值、日期、备注、宝宝编号和记录编号。
+  \item \textbf{输出}：成长记录列表、记录写入结果和报告展示结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+列表页获取成长记录后再读取宝宝列表，将 `baby_id` 映射成宝宝名称；新增和编辑页完成字段校验后提交接口；报告页调用汇总接口并展示近期成长统计与总结内容。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：记录数组、分页参数、表单对象和报告结果。
+  \item \textbf{持久化}：成长记录保存到数据库。
+  \item \textbf{失效与刷新策略}：新增、修改或删除后重新查询列表与报告数据。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：成长记录接口、宝宝接口、报告接口。
+  \item \textbf{被依赖}：图表展示和首页最近记录都来源于成长记录数据。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 读取成长记录列表并补充宝宝名称映射。
+  \item 在新增或编辑页提交成长记录数据。
+  \item 根据目标宝宝生成统计报告结果并展示。
+\end{enumerate}
+
+\screenshot{growth-records.png}{成长记录列表页}
+\screenshot{add-record.png}{新增成长记录页}
+\screenshot{edit-record.png}{编辑成长记录页}
+\screenshot{growth-report.png}{成长报告页}
+
+\subsection{baby\_growth\_frontend/src/views/vaccination}
+
+\subsubsection{模块职责}
+
+该目录负责疫苗记录的列表、新增和编辑页面。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：宝宝编号、疫苗名称、接种日期、下次接种日期和备注。
+  \item \textbf{输出}：疫苗记录列表及保存更新结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+页面在获取疫苗记录前会先加载宝宝列表，用于选择所属宝宝或展示宝宝名称；保存和更新时统一调用疫苗接口。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：疫苗表单、列表数据和宝宝选择项。
+  \item \textbf{持久化}：疫苗记录持久化到数据库。
+  \item \textbf{失效与刷新策略}：保存和删除后重新加载列表。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：疫苗接口和宝宝接口。
+  \item \textbf{被依赖}：首页统计和成长报告中的接种统计。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 进入页面后加载疫苗记录和宝宝选择项。
+  \item 提交新增或编辑表单。
+  \item 返回最新的疫苗记录结果给页面展示。
+\end{enumerate}
+
+\screenshot{vaccination-records.png}{疫苗记录列表页}
+\screenshot{add-vaccination.png}{新增疫苗页}
+\screenshot{edit-vaccination.png}{编辑疫苗页}
+
+\subsection{baby\_growth\_frontend/src/views/photo}
+
+\subsubsection{模块职责}
+
+该目录负责照片列表展示和照片上传页面。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：目标宝宝编号、照片文件、标题、描述和拍摄日期。
+  \item \textbf{输出}：照片画廊展示和上传结果。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+页面通过文件上传表单提交多段数据，后台完成文件保存和记录写入后返回结果；画廊页则根据宝宝编号读取全部照片信息。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：当前宝宝、照片列表、上传表单和文件对象。
+  \item \textbf{持久化}：照片元数据保存到数据库，文件保存到服务器目录。
+  \item \textbf{失效与刷新策略}：上传或删除后重新拉取画廊列表。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：照片接口和宝宝档案上下文。
+  \item \textbf{被依赖}：宝宝成长影像资料展示。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 选择目标宝宝并读取已有照片。
+  \item 上传照片文件并填写说明信息。
+  \item 保存成功后刷新照片列表。
+\end{enumerate}
+
+\screenshot{photo-gallery.png}{照片画廊页}
+\screenshot{photo-upload.png}{照片上传页}
+
+\subsection{baby\_growth\_frontend/src/views/chart/GrowthChart.vue}
+
+\subsubsection{模块职责}
+
+该模块负责将成长记录中的身高和体重数据以图表方式展示出来。
+
+\subsubsection{输入与输出}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{输入}：图表接口返回的日期序列与数值序列。
+  \item \textbf{输出}：身高、体重趋势图和相关提示信息。
+\end{itemize}
+
+\subsubsection{关键算法与处理逻辑}
+
+页面从图表接口读取按日期排序后的结构化数据，再将其映射为图表库可识别的横轴时间和纵轴数值序列，实现趋势展示。
+
+\subsubsection{状态与缓存管理}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地状态}：图表数据、当前宝宝和加载状态。
+  \item \textbf{持久化}：无独立持久化，依赖成长记录原始数据。
+  \item \textbf{失效与刷新策略}：切换宝宝或重新进入页面时再次拉取图表数据。
+\end{itemize}
+
+\subsubsection{与其他模块的依赖关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{依赖}：成长记录图表接口。
+  \item \textbf{被依赖}：用于为家长展示成长趋势变化。
+\end{itemize}
+
+\subsubsection{处理流程}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 请求目标宝宝的图表数据。
+  \item 将数据映射为图表所需格式。
+  \item 绘制趋势图并显示到页面。
+\end{enumerate}
+
+\screenshot{growth-chart.png}{成长图表页}
+
+\section{数据结构设计}
+
+\subsection{数据存储}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{本地存储}：浏览器本地存储用于保存登录令牌。
+  \item \textbf{数据库存储}：用户、宝宝、成长记录、疫苗记录和照片元数据统一保存在关系数据库。
+  \item \textbf{文件存储}：照片文件保存于 `uploads/photos` 目录。
+\end{itemize}
+
+\subsection{数据格式}
+
+\begin{itemize}[leftmargin=2em]
+  \item 用户与业务对象通过 JSON 结构在前后端之间传输。
+  \item 照片上传使用表单与二进制文件混合提交，日期字段使用标准日期格式。
+\end{itemize}
+
+\subsection{数据关系}
+
+\begin{itemize}[leftmargin=2em]
+  \item 一个用户可以拥有多个宝宝档案。
+  \item 一个宝宝可以关联多条成长记录、多条疫苗记录和多张照片。
+\end{itemize}
+
+\section{接口设计}
+
+\subsection{内部接口}
+
+\begin{itemize}[leftmargin=2em]
+  \item 前端页面组件通过统一接口模块调用后端 REST 服务。
+  \item 后端端点通过依赖注入获取数据库会话和当前用户，再调用 CRUD 层完成数据操作。
+\end{itemize}
+
+\subsection{外部接口}
+
+\begin{center}
+\begin{longtable}{|p{0.33\textwidth}|p{0.12\textwidth}|p{0.43\textwidth}|}
+\hline
+\textbf{接口} & \textbf{方法} & \textbf{说明} \\
+\hline
+/api/v1/auth/register & POST & 用户注册接口 \\
+\hline
+/api/v1/auth/login/access-token & POST & 登录并获取访问令牌 \\
+\hline
+/api/v1/users/me & GET/PUT/DELETE & 当前用户信息查询、修改与注销 \\
+\hline
+/api/v1/babies/ & GET/POST & 宝宝列表查询与宝宝档案新增 \\
+\hline
+/api/v1/babies/\{id\} & GET/PUT/DELETE & 宝宝详情查询、修改与删除 \\
+\hline
+/api/v1/records/ & GET/POST & 成长记录列表查询与新增 \\
+\hline
+/api/v1/records/\{id\} & GET/PUT/DELETE & 成长记录详情、修改与删除 \\
+\hline
+/api/v1/records/chart/\{baby\_id\} & GET & 获取成长图表数据 \\
+\hline
+/api/v1/vaccinations/ & GET/POST & 疫苗记录列表查询与新增 \\
+\hline
+/api/v1/vaccinations/\{id\} & GET/PUT/DELETE & 疫苗记录详情、修改与删除 \\
+\hline
+/api/v1/photos/ & GET/POST & 照片列表查询与照片上传 \\
+\hline
+/api/v1/photos/\{id\} & DELETE & 删除照片 \\
+\hline
+/api/v1/reports/growth-summary/\{baby\_id\} & GET & 获取成长总结报告数据 \\
+\hline
+\end{longtable}
+\end{center}
+
+\section{界面设计}
+
+\subsection{整体布局}
+
+系统前端以卡片、表格、表单和按钮布局为主。首页使用统计卡片与时间线组织概览信息，业务页多采用列表加操作按钮的结构，新增和编辑页面采用表单方式录入数据，整体风格简洁，适合家庭用户日常维护。
+
+\screenshot{dashboard.png}{首页整体布局}
+
+\subsection{主要页面}
+
+\subsubsection{登录与注册页面}
+
+该页面用于用户身份接入，重点突出表单录入与登录跳转路径。
+
+\screenshot{login.png}{登录页界面}
+\screenshot{register.png}{注册页界面}
+
+\subsubsection{宝宝档案页面}
+
+该页面用于维护宝宝基础资料，并为其他业务页面提供统一入口。
+
+\screenshot{baby-list.png}{宝宝列表界面}
+\screenshot{baby-profile.png}{宝宝详情界面}
+
+\subsubsection{成长记录与报告页面}
+
+该页面用于维护成长数据并展示统计结果，是软件的核心使用场景之一。
+
+\screenshot{growth-records.png}{成长记录界面}
+\screenshot{growth-report.png}{成长报告界面}
+
+\subsubsection{疫苗与照片页面}
+
+该页面用于管理健康接种和成长影像资料，补充成长过程中的非数值信息。
+
+\screenshot{vaccination-records.png}{疫苗记录界面}
+\screenshot{photo-gallery.png}{照片画廊界面}
+
+\subsubsection{图表页面}
+
+该页面以趋势图的形式展示成长变化情况，便于用户直观理解数据。
+
+\screenshot{growth-chart.png}{成长图表界面}
+
+\subsection{交互设计}
+
+系统以按钮点击、表单录入、列表操作和页面跳转为主要交互方式。登录前用户只能访问注册和登录页面；登录后页面根据操作按钮或路由跳转进入对应模块；删除操作通常弹出确认提示；数据提交成功后给出反馈消息并刷新列表或跳转到目标页面。
+
+\section{安全设计}
+
+\subsection{认证机制}
+
+\begin{itemize}[leftmargin=2em]
+  \item 采用用户名密码登录并返回 JWT 访问令牌。
+  \item 前端在后续接口请求中附带令牌，后端通过依赖注入解析当前用户。
+\end{itemize}
+
+\subsection{数据保护}
+
+\begin{itemize}[leftmargin=2em]
+  \item 用户密码以哈希形式保存，不以明文入库。
+  \item 宝宝、成长记录、疫苗和照片访问均按当前用户归属进行限制。
+\end{itemize}
+
+\subsection{访问控制}
+
+\begin{itemize}[leftmargin=2em]
+  \item 未登录用户访问受保护页面时自动跳转登录页。
+  \item 后端接口对每次读写操作都进行用户与数据归属关系校验。
+\end{itemize}
+
+\section{测试设计}
+
+\subsection{测试策略}
+
+\begin{itemize}[leftmargin=2em]
+  \item 功能测试：覆盖登录注册、宝宝管理、成长记录、疫苗管理、照片上传和报告查询。
+  \item 兼容性测试：验证常见桌面浏览器中的页面展示与基础交互。
+  \item 性能测试：关注常见列表查询、表单提交和统计接口的稳定返回。
+\end{itemize}
+
+\subsection{测试环境}
+
+\begin{itemize}[leftmargin=2em]
+  \item Windows 开发环境 + Python 后端服务 + 浏览器前端访问。
+  \item SQLite 本地数据库环境和前后端联调环境。
+\end{itemize}
+
+\end{document}

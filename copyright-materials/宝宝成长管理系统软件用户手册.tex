@@ -1,0 +1,265 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[UTF8,heading=true]{ctex}
+\usepackage[top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{float}
+
+\hypersetup{hidelinks}
+\graphicspath{{images/}}
+
+\ctexset{
+  section/format = \Large\bfseries,
+  subsection/format = \large\bfseries,
+  subsubsection/format = \normalsize\bfseries,
+}
+
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{宝宝成长管理系统 V1.0}
+\fancyhead[R]{\thepage}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyhead[C]{宝宝成长管理系统 V1.0}
+  \fancyhead[R]{\thepage}
+  \fancyfoot{}
+  \renewcommand{\headrulewidth}{0.5pt}
+  \renewcommand{\footrulewidth}{0pt}
+}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.3em}
+\renewcommand{\baselinestretch}{1.3}
+
+\newcommand{\screenshot}[2]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{images/#1}{%
+      \includegraphics[width=0.55\textwidth]{#1}
+    }{%
+      \fbox{\parbox{0.7\textwidth}{\centering 截图待补充\\文件名：#1}}
+    }
+    \caption{#2}
+  \end{figure}
+}
+
+\begin{document}
+
+\begin{titlepage}
+  \thispagestyle{empty}
+  \begin{center}
+    \vspace*{3.2cm}
+    {\zihao{2}\bfseries 宝宝成长管理系统 V1.0\par}
+
+    \vspace{3.2cm}
+    {\zihao{1}
+      使\par
+      \vspace{2.0cm}
+      用\par
+      \vspace{2.0cm}
+      说\par
+      \vspace{2.0cm}
+      明\par
+    }
+
+    \vfill
+    {\zihao{3}2026 年 05 月\par}
+  \end{center}
+\end{titlepage}
+
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\tableofcontents
+\clearpage
+
+\section{软件简介}
+
+宝宝成长管理系统软件是一套面向家庭育儿场景的儿童成长信息管理系统，用于帮助家长在统一平台中记录宝宝的基础信息、生长发育数据、疫苗接种情况、成长照片以及阶段性成长总结。软件以浏览器访问为主要使用方式，结合账号认证、数据录入、图表展示和报告汇总能力，支持用户长期维护宝宝成长档案。
+
+本软件适用于需要持续记录儿童成长过程的家庭用户。用户登录后即可查看首页概览、进入宝宝档案页、维护成长记录与疫苗记录、上传成长照片，并根据已有数据生成成长统计与分析结果。整体操作流程清晰，界面以表单录入、列表展示和统计概览为主，便于日常高频使用。
+
+\subsection{软件概述}
+
+软件采用前后端分离架构。前端基于 Vue 构建交互页面，后端基于 FastAPI 提供业务接口，数据保存在数据库中，用户通过浏览器即可完成日常使用。登录成功后，系统将自动进入功能首页，用户可从首页跳转到宝宝管理、成长记录、疫苗管理、照片管理与图表统计页面。
+
+\screenshot{dashboard.png}{系统首页概览}
+
+\subsection{主要特点}
+
+\begin{itemize}[leftmargin=2em]
+  \item 支持一个账户管理多个宝宝的成长档案，适合家庭持续使用。
+  \item 集成成长记录、疫苗记录、照片管理和成长分析功能，减少信息分散。
+  \item 通过图表和总结报告展示关键成长数据，便于家长直观查看变化趋势。
+\end{itemize}
+
+\section{功能概述}
+
+本软件包含以下核心功能：
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{用户登录与注册}：完成账户创建、身份认证和登录态维护。
+  \item \textbf{宝宝档案管理}：维护宝宝基本信息、健康信息和家庭关联信息。
+  \item \textbf{成长记录管理}：录入身高、体重、里程碑和日记等成长数据。
+  \item \textbf{疫苗接种管理}：维护接种历史、接种日期与后续接种安排。
+  \item \textbf{照片与报告功能}：上传成长照片，并生成成长统计与分析结果。
+\end{enumerate}
+
+\section{安装与使用说明}
+
+\subsection{系统要求}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{平台}：Windows、macOS、Linux。
+  \item \textbf{客户端}：Chrome、Edge、Firefox 等现代浏览器。
+  \item \textbf{网络}：需能够访问系统前端页面和后端接口服务。
+\end{itemize}
+
+\subsection{进入方式}
+
+\begin{enumerate}[leftmargin=2em]
+  \item 打开部署好的系统访问地址。
+  \item 首次使用时进入注册页面创建账户，已有账户可直接登录。
+  \item 登录成功后进入首页，并根据导航或按钮进入各业务模块。
+\end{enumerate}
+
+\subsection{登录说明}
+
+登录页面需要输入用户名和密码。系统校验成功后会保存本次登录令牌，在有效期内用户可以继续访问受保护的业务页面。若未登录或登录失效，系统会自动跳转回登录页，避免未授权访问。
+
+\screenshot{login.png}{登录页面}
+\screenshot{register.png}{注册页面}
+
+\section{主要功能说明}
+
+\subsection{首页概览}
+
+首页用于集中展示当前账户的整体使用情况，包括宝宝数量、成长记录数量、疫苗记录数量和最近记录列表。用户可从首页快速跳转到新增宝宝、添加成长记录和添加疫苗记录等高频入口。
+
+\textbf{操作步骤：}
+
+\textbf{第一步}：登录系统并进入首页。
+
+\textbf{第二步}：查看概览统计卡片与最近记录信息。
+
+\textbf{第三步}：点击对应快捷按钮进入具体业务页面。
+
+\screenshot{dashboard.png}{首页概览页面}
+
+\subsection{宝宝档案管理}
+
+宝宝档案管理用于维护宝宝的基础资料，包括姓名、出生日期、性别、父母信息、血型、过敏史、出生数据和补充备注等内容。用户可以根据家庭实际情况新增多个宝宝档案，并对已有档案进行查看、修改和删除。
+
+\textbf{操作步骤：}
+
+\textbf{第一步}：进入宝宝列表页面，查看当前账户下已有的宝宝档案。
+
+\textbf{第二步}：点击新增按钮，填写宝宝基本信息后提交保存。
+
+\textbf{第三步}：在详情页或编辑页中补充健康信息与备注，并按需修改。
+
+\screenshot{baby-list.png}{宝宝列表页面}
+\screenshot{add-baby.png}{新增宝宝页面}
+\screenshot{baby-profile.png}{宝宝详情页面}
+\screenshot{edit-baby.png}{编辑宝宝页面}
+
+\subsection{成长记录管理}
+
+成长记录管理用于录入和维护宝宝的成长数据，支持记录身高、体重、里程碑事件和日记内容，并为后续图表分析与总结报告提供基础数据。系统以列表形式展示记录，方便用户按时间回顾成长过程。
+
+\textbf{操作步骤：}
+
+\textbf{第一步}：进入成长记录列表页面查看现有记录。
+
+\textbf{第二步}：点击添加记录，选择所属宝宝、记录类型、日期、数值与备注。
+
+\textbf{第三步}：保存后回到列表页，可继续编辑或删除已有记录。
+
+\screenshot{growth-records.png}{成长记录列表页面}
+\screenshot{add-record.png}{新增成长记录页面}
+\screenshot{edit-record.png}{编辑成长记录页面}
+
+\subsection{疫苗接种管理}
+
+疫苗接种管理用于维护宝宝的免疫接种信息。用户可以记录疫苗名称、接种日期、下次接种日期和补充备注，便于统一管理历史接种情况和后续接种安排。
+
+\textbf{操作步骤：}
+
+\textbf{第一步}：进入疫苗记录列表页面查看全部接种记录。
+
+\textbf{第二步}：点击新增按钮，选择所属宝宝并填写接种信息。
+
+\textbf{第三步}：若接种安排变化，可进入编辑页面更新记录。
+
+\screenshot{vaccination-records.png}{疫苗记录列表页面}
+\screenshot{add-vaccination.png}{新增疫苗记录页面}
+\screenshot{edit-vaccination.png}{编辑疫苗记录页面}
+
+\subsection{照片管理}
+
+照片管理用于上传和查看成长照片。用户可为每张照片设置标题、描述与拍摄日期，将影像资料与宝宝档案建立关联，形成时间序列化的成长回忆内容。
+
+\textbf{操作步骤：}
+
+\textbf{第一步}：进入照片页面选择目标宝宝。
+
+\textbf{第二步}：点击上传按钮选择照片文件并填写说明信息。
+
+\textbf{第三步}：保存后在照片列表中查看、整理或删除照片。
+
+\screenshot{photo-gallery.png}{照片列表页面}
+\screenshot{photo-upload.png}{照片上传页面}
+
+\subsection{图表与成长报告}
+
+图表与成长报告功能用于汇总成长记录中的身高、体重和近期里程碑内容，帮助家长快速掌握宝宝近期成长状态。系统可按照记录时间排序展示变化趋势，并输出总结性信息。
+
+\textbf{操作步骤：}
+
+\textbf{第一步}：进入成长图表或成长报告页面。
+
+\textbf{第二步}：选择需要查看的宝宝，系统自动加载统计结果。
+
+\textbf{第三步}：查看趋势图、最新数据和近期成长总结内容。
+
+\screenshot{growth-chart.png}{成长图表页面}
+\screenshot{growth-report.png}{成长报告页面}
+
+\section{注意事项}
+
+\subsection{网络要求}
+
+软件依赖前后端服务正常联通。若页面能打开但数据无法加载，通常需要检查后端服务是否运行、接口地址是否正确，以及浏览器与服务端之间的网络连通情况。
+
+\subsection{登录要求}
+
+受保护的页面必须在登录状态下访问。若长时间未操作导致令牌失效，系统可能自动跳回登录页，此时重新登录即可继续使用。
+
+\subsection{数据管理}
+
+建议在录入宝宝档案、成长记录和疫苗记录时保持日期与数值的真实准确，以便系统生成更可靠的统计结果。删除操作通常不可恢复，执行前需确认目标记录无误。
+
+\section{技术支持}
+
+\subsection{联系方式}
+
+联系人：赵立强；电话：17602227932；邮箱：rst456@2031228.xyz。
+
+\subsection{版本信息}
+
+\begin{itemize}[leftmargin=2em]
+  \item 软件版本：V1.0
+  \item 更新日期：2026年05月01日
+  \item 源程序量：5410 行
+\end{itemize}
+
+\end{document}

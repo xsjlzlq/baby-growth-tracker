@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  api:
+    build: .
+    container_name: baby_growth_api
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=sqlite:///./baby_growth.db
+      - SECRET_KEY=your-secret-key-here
+    volumes:
+      - ./baby_growth.db:/app/baby_growth.db
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001
+
+  # 可选：Nginx反向代理
+  nginx:
+    image: nginx:alpine
+    container_name: baby_growth_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./static:/var/www/static
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  baby_growth_db:

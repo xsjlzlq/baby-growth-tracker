@@ -1,0 +1,40 @@
+{
+  "project_type": "未知",
+  "platform": "",
+  "tech_stack": [],
+  "total_files": 72,
+  "total_lines_raw": 6421,
+  "total_lines_effective": 5410,
+  "source_tex": "F:\\scripts\\baby_growth\\copyright-materials\\宝宝成长管理系统软件源程序.tex",
+  "ext_stats": {
+    ".py": {
+      "files": 52,
+      "lines": 2427
+    },
+    ".sql": {
+      "files": 1,
+      "lines": 5
+    },
+    ".js": {
+      "files": 1,
+      "lines": 18
+    },
+    ".vue": {
+      "files": 18,
+      "lines": 2960
+    }
+  },
+  "legacy_candidates": [],
+  "exclude_patterns_applied": [
+    "copyright-materials/**",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "**/dist/**",
+    "**/*.map",
+    "**/*.log",
+    "**/*.db",
+    "**/uploads/**"
+  ],
+  "front_target_lines": 1490,
+  "back_target_lines": 1498
+}

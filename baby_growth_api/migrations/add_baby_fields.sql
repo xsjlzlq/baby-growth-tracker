@@ -1,0 +1,5 @@
+ALTER TABLE babies ADD COLUMN blood_type VARCHAR(10);
+ALTER TABLE babies ADD COLUMN birth_height INTEGER;
+ALTER TABLE babies ADD COLUMN birth_weight INTEGER;
+ALTER TABLE babies ADD COLUMN allergy_info VARCHAR(500);
+ALTER TABLE babies ADD COLUMN notes VARCHAR(1000);

@@ -1,0 +1,3056 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[UTF8]{ctex}
+\usepackage[top=2cm,bottom=2cm,left=1.5cm,right=1.5cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{hyperref}
+\usepackage{fancyvrb}
+
+\hypersetup{hidelinks}
+
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{宝宝成长管理系统 V1.0}
+\fancyhead[R]{\thepage}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyhead[C]{宝宝成长管理系统 V1.0}
+  \fancyhead[R]{\thepage}
+  \fancyfoot{}
+  \renewcommand{\headrulewidth}{0.5pt}
+  \renewcommand{\footrulewidth}{0pt}
+}
+
+\setlength{\parindent}{0em}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries 宝宝成长管理系统\quad 源程序}
+
+  \vspace{0.5em}
+  {\large 著作权人：赵立强}
+
+  \vspace{0.3em}
+  软件名称：宝宝成长管理系统\qquad 版本号：V1.0\qquad 生成日期：2026年05月01日
+
+  \vspace{0.3em}
+  源程序量：5410行\qquad 本文档含前30页 + 后30页
+\end{center}
+
+\vspace{0.3em}
+
+\begin{center}\large\bfseries —— 前30页（第1--1545行）——\end{center}
+
+\begin{Verbatim}[fontsize=\small]
+// ========== baby_growth_api\app\utils\age_calculator.py ==========
+from datetime import date
+from typing import Tuple
+def calculate_age_from_birth_date(birth_date: date) -> Tuple[int, str]:
+    """
+    根据出生日期计算婴儿年龄
+    返回年龄（月）和描述文本
+    """
+    today = date.today()
+    months = (today.year - birth_date.year) * 12 + (today.month - birth_date.month)
+    # 如果本月的日期小于出生日期，则减去一个月
+    if today.day < birth_date.day:
+        months -= 1
+    if months < 12:
+        age_unit = f"{months}个月"
+    else:
+        years = months // 12
+        remaining_months = months % 12
+        if remaining_months > 0:
+            age_unit = f"{years}岁{remaining_months}个月"
+        else:
+            age_unit = f"{years}岁"
+    return months, age_unit// ========== baby_growth_api\app\api\deps.py ==========
+from typing import Generator
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from jose import jwt
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.core import security
+from app.core.config import settings
+from app.core.database import SessionLocal
+reusable_oauth2 = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.API_V1_STR}/auth/access-token"
+)
+def get_db() -> Generator:
+    try:
+        db = SessionLocal()
+        yield db
+    finally:
+        db.close()
+def get_current_user(
+    db: Session = Depends(get_db), token: str = Depends(reusable_oauth2)
+) -> models.User:
+    try:
+        payload = jwt.decode(
+            token, settings.SECRET_KEY, algorithms=[security.ALGORITHM]
+        )
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid token payload"
+            )
+    except (jwt.JWTError, ValidationError):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Could not validate credentials",
+        )
+    user = crud.user.get(db, id=int(user_id))
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+def get_current_active_user(
+    current_user: models.User = Depends(get_current_user),
+) -> models.User:
+    if not crud.user.is_active(current_user):
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return current_user
+def get_current_active_superuser(
+    current_user: models.User = Depends(get_current_user),
+) -> models.User:
+    if not crud.user.is_superuser(current_user):
+        raise HTTPException(
+            status_code=400, detail="The user doesn't have enough privileges"
+        )
+    return current_user// ========== baby_growth_api\app\api\v1\api.py ==========
+from fastapi import APIRouter
+from app.api.v1.endpoints import auth, users, babies, records, vaccinations, reports, photos
+api_router = APIRouter()
+api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
+api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(babies.router, prefix="/babies", tags=["babies"])
+api_router.include_router(records.router, prefix="/records", tags=["records"])
+api_router.include_router(vaccinations.router, prefix="/vaccinations", tags=["vaccinations"])
+api_router.include_router(reports.router, prefix="/reports", tags=["reports"])
+api_router.include_router(photos.router, prefix="/photos", tags=["photos"])// ========== baby_growth_api\app\api\v1\__init__.py ==========
+from fastapi import APIRouter
+from app.api.v1.endpoints import auth, users, babies, records, vaccinations
+api_router = APIRouter()
+api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
+api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(babies.router, prefix="/babies", tags=["babies"])
+api_router.include_router(records.router, prefix="/records", tags=["records"])
+api_router.include_router(vaccinations.router, prefix="/vaccinations", tags=["vaccinations"])// ========== baby_growth_api\app\api\v1\endpoints\auth.py ==========
+from datetime import timedelta
+from typing import Any
+from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi.responses import JSONResponse
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.api import deps
+from app.core import security
+from app.core.config import settings
+router = APIRouter()
+@router.post("/register", response_model=schemas.User)
+def register(
+    *,
+    db: Session = Depends(deps.get_db),
+    user_in: schemas.UserCreate,
+) -> Any:
+    """
+    Create new user.
+    """
+    user = crud.user.get_by_email(db, email=user_in.email)
+    if user:
+        raise HTTPException(
+            status_code=400,
+            detail="The user with this username already exists in the system.",
+        )
+    user = crud.user.create(db, obj_in=user_in)
+    return user
+@router.post("/login/access-token", response_model=schemas.Token)
+def login_access_token(
+    db: Session = Depends(deps.get_db), form_data: OAuth2PasswordRequestForm = Depends()
+) -> Any:
+    """
+    OAuth2 compatible token login, get an access token for future requests
+    """
+    user = crud.user.authenticate(
+        db, username=form_data.username, password=form_data.password
+    )
+    if not user:
+        raise HTTPException(status_code=400, detail="Incorrect email or password")
+    elif not crud.user.is_active(user):
+        raise HTTPException(status_code=400, detail="Inactive user")
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    return {
+        "access_token": security.create_access_token(
+            user.id, expires_delta=access_token_expires
+        ),
+        "token_type": "bearer",
+    }
+@router.post("/login/test-token", response_model=schemas.User)
+def test_token(current_user: models.User = Depends(deps.get_current_active_user)) -> Any:
+    """
+    Test access token
+    """
+    return current_user// ========== baby_growth_api\app\api\v1\endpoints\babies.py ==========
+from typing import Any, List
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.api import deps
+router = APIRouter()
+@router.get("/", response_model=List[schemas.Baby])
+def read_babies(
+    db: Session = Depends(deps.get_db),
+    skip: int = 0,
+    limit: int = 100,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Retrieve babies.
+    """
+    babies = crud.baby.get_multi_by_owner(
+        db=db, owner_id=current_user.id, skip=skip, limit=limit
+    )
+    return babies
+@router.post("/", response_model=schemas.Baby)
+def create_baby(
+    *,
+    db: Session = Depends(deps.get_db),
+    baby_in: schemas.BabyCreate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Create new baby.
+    """
+    baby = crud.baby.create_with_owner(db=db, obj_in=baby_in, owner_id=current_user.id)
+    return baby
+@router.put("/{id}", response_model=schemas.Baby)
+def update_baby(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    baby_in: schemas.BabyUpdate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Update a baby.
+    """
+    baby = crud.baby.get(db=db, id=id)
+    if not baby:
+        raise HTTPException(status_code=404, detail="Baby not found")
+    if baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    baby = crud.baby.update(db=db, db_obj=baby, obj_in=baby_in)
+    return baby
+@router.get("/{id}", response_model=schemas.Baby)
+def read_baby(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Get baby by ID.
+    """
+    baby = crud.baby.get(db=db, id=id)
+    if not baby:
+        raise HTTPException(status_code=404, detail="Baby not found")
+    if baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    return baby
+@router.delete("/{id}", response_model=schemas.Baby)
+def delete_baby(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Delete a baby.
+    """
+    baby = crud.baby.get(db=db, id=id)
+    if not baby:
+        raise HTTPException(status_code=404, detail="Baby not found")
+    if baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    baby = crud.baby.remove(db=db, id=id)
+    return baby// ========== baby_growth_api\app\api\v1\endpoints\photos.py ==========
+from typing import Any, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.api import deps
+import os
+import uuid
+from datetime import date
+router = APIRouter()
+UPLOAD_DIR = "uploads/photos"
+@router.get("/", response_model=List[schemas.Photo])
+def read_photos(
+    baby_id: int,
+    db: Session = Depends(deps.get_db),
+    skip: int = 0,
+    limit: int = 100,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    baby = crud.baby.get(db=db, id=baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Baby not found")
+    photos = crud.photo.get_multi_by_baby(db=db, baby_id=baby_id, skip=skip, limit=limit)
+    return photos
+@router.post("/", response_model=schemas.Photo)
+def create_photo(
+    baby_id: int = Form(...),
+    title: Optional[str] = Form(None),
+    description: Optional[str] = Form(None),
+    photo_date: Optional[date] = Form(None),
+    file: UploadFile = File(...),
+    db: Session = Depends(deps.get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    baby = crud.baby.get(db=db, id=baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    file_ext = "jpg"
+    if file.filename and "." in file.filename:
+        file_ext = file.filename.split(".")[-1]
+    unique_filename = f"{baby_id}_{uuid.uuid4().hex[:8]}.{file_ext}"
+    file_path = os.path.join(UPLOAD_DIR, unique_filename)
+    content = file.file.read()
+    with open(file_path, "wb") as f:
+        f.write(content)
+    photo_in = schemas.PhotoCreate(
+        baby_id=baby_id,
+        title=title,
+        description=description,
+        photo_date=photo_date or date.today(),
+        file_path=file_path
+    )
+    photo = crud.photo.create(db=db, obj_in=photo_in)
+    return photo
+@router.delete("/{id}", response_model=schemas.Photo)
+def delete_photo(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    photo = crud.photo.get(db=db, id=id)
+    if not photo:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    baby = crud.baby.get(db=db, id=photo.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    file_path = photo.file_path
+    if file_path and os.path.exists(file_path):
+        os.remove(file_path)
+    photo = crud.photo.remove(db=db, id=id)
+    return photo
+// ========== baby_growth_api\app\api\v1\endpoints\records.py ==========
+from typing import Any, List
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.api import deps
+router = APIRouter()
+@router.get("/", response_model=List[schemas.GrowthRecord])
+def read_records(
+    db: Session = Depends(deps.get_db),
+    skip: int = 0,
+    limit: int = 100,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Retrieve growth records.
+    """
+    records = (
+        db.query(models.GrowthRecord)
+        .join(models.Baby)
+        .filter(models.Baby.user_id == current_user.id)
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    return records
+@router.post("/", response_model=schemas.GrowthRecord)
+def create_record(
+    *,
+    db: Session = Depends(deps.get_db),
+    record_in: schemas.GrowthRecordCreate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Create new growth record.
+    """
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=record_in.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    record = crud.growth_record.create_with_baby(db=db, obj_in=record_in, baby_id=record_in.baby_id)
+    return record
+@router.put("/{id}", response_model=schemas.GrowthRecord)
+def update_record(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    record_in: schemas.GrowthRecordUpdate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Update a growth record.
+    """
+    record = crud.growth_record.get(db=db, id=id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=record.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    record = crud.growth_record.update(db=db, db_obj=record, obj_in=record_in)
+    return record
+@router.get("/{id}", response_model=schemas.GrowthRecord)
+def read_record(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Get growth record by ID.
+    """
+    record = crud.growth_record.get(db=db, id=id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=record.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    return record
+@router.delete("/{id}", response_model=schemas.GrowthRecord)
+def delete_record(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Delete a growth record.
+    """
+    record = crud.growth_record.get(db=db, id=id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=record.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    record = crud.growth_record.remove(db=db, id=id)
+    return record
+@router.get("/chart/{baby_id}")
+def read_chart_data(
+    *,
+    db: Session = Depends(deps.get_db),
+    baby_id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Get chart data for baby growth.
+    """
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    records = crud.growth_record.get_multi_by_baby(db=db, baby_id=baby_id)
+    # Process data for charts
+    height_data = []
+    weight_data = []
+    for record in records:
+        if record.record_type == "身高":
+            height_data.append({
+                "date": record.record_date.isoformat(),
+                "value": float(record.value) if record.value else 0,
+                "unit": record.unit
+            })
+        elif record.record_type == "体重":
+            weight_data.append({
+                "date": record.record_date.isoformat(),
+                "value": float(record.value) if record.value else 0,
+                "unit": record.unit
+            })
+    return {
+        "height": sorted(height_data, key=lambda x: x["date"]),
+        "weight": sorted(weight_data, key=lambda x: x["date"])
+    }// ========== baby_growth_api\app\api\v1\endpoints\reports.py ==========
+from typing import Any, Dict, List
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from datetime import date
+from app import crud, models, schemas
+from app.api import deps
+from app.utils.age_calculator import calculate_age_from_birth_date
+router = APIRouter()
+@router.get("/growth-summary/{baby_id}")
+def get_growth_summary(
+    *,
+    db: Session = Depends(deps.get_db),
+    baby_id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Dict[str, Any]:
+    """
+    获取婴儿成长总结报告
+    """
+    # 检查婴儿是否属于当前用户
+    baby = crud.baby.get(db=db, id=baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    # 获取婴儿的所有成长记录
+    records = crud.growth_record.get_multi_by_baby(db=db, baby_id=baby_id)
+    # 分类统计记录
+    heights = []
+    weights = []
+    milestones = []
+    diaries = []
+    for record in records:
+        if record.record_type == "身高":
+            heights.append({
+                "date": record.record_date.isoformat(),
+                "value": float(record.value) if record.value else 0,
+                "unit": record.unit
+            })
+        elif record.record_type == "体重":
+            weights.append({
+                "date": record.record_date.isoformat(),
+                "value": float(record.value) if record.value else 0,
+                "unit": record.unit
+            })
+        elif record.record_type == "里程碑":
+            milestones.append({
+                "date": record.record_date.isoformat(),
+                "note": record.notes
+            })
+        elif record.record_type == "日记":
+            diaries.append({
+                "date": record.record_date.isoformat(),
+                "content": record.notes
+            })
+    # 计算最新身高和体重
+    latest_height = None
+    latest_weight = None
+    if heights:
+        latest_height = sorted(heights, key=lambda x: x["date"], reverse=True)[0]
+    if weights:
+        latest_weight = sorted(weights, key=lambda x: x["date"], reverse=True)[0]
+    # 计算婴儿年龄
+    age_months, age_display = calculate_age_from_birth_date(baby.birth_date)
+    # 统计疫苗接种情况
+    vaccinations = crud.vaccination.get_multi_by_baby(db=db, baby_id=baby_id)
+    total_vaccinations = len(vaccinations)
+    upcoming_vaccinations = [v for v in vaccinations if v.next_due_date and v.next_due_date >= date.today()]
+    return {
+        "baby_info": {
+            "id": baby.id,
+            "name": baby.name,
+            "gender": baby.gender,
+            "birth_date": baby.birth_date.isoformat(),
+            "age_months": age_months,
+            "age_display": age_display
+        },
+        "summary": {
+            "total_records": len(records),
+            "height_count": len(heights),
+            "weight_count": len(weights),
+            "milestone_count": len(milestones),
+            "diary_count": len(diaries),
+            "latest_height": latest_height,
+            "latest_weight": latest_weight
+        },
+        "vaccination_stats": {
+            "total_vaccinations": total_vaccinations,
+            "upcoming_count": len(upcoming_vaccinations),
+            "next_due_date": min([v.next_due_date for v in upcoming_vaccinations if v.next_due_date], default=None)
+        },
+        "milestones": sorted(milestones, key=lambda x: x["date"], reverse=True)[:5],  # 最近5个里程碑
+        "recent_diaries": sorted(diaries, key=lambda x: x["date"], reverse=True)[:5]  # 最近5篇日记
+    }// ========== baby_growth_api\app\api\v1\endpoints\users.py ==========
+from typing import Any
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.api import deps
+from app.core import security
+router = APIRouter()
+@router.get("/me", response_model=schemas.User)
+def read_user_me(
+    db: Session = Depends(deps.get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Get current user.
+    """
+    return current_user
+@router.put("/me", response_model=schemas.User)
+def update_user_me(
+    *,
+    db: Session = Depends(deps.get_db),
+    user_in: schemas.UserUpdate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Update own user.
+    """
+    user = crud.user.update(db=db, db_obj=current_user, obj_in=user_in)
+    return user
+@router.delete("/me", response_model=schemas.User)
+def delete_user_me(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Delete own user.
+    """
+    user = crud.user.remove(db=db, id=current_user.id)
+    return user// ========== baby_growth_api\app\api\v1\endpoints\vaccinations.py ==========
+from typing import Any, List
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app import crud, models, schemas
+from app.api import deps
+router = APIRouter()
+@router.get("/", response_model=List[schemas.Vaccination])
+def read_vaccinations(
+    db: Session = Depends(deps.get_db),
+    skip: int = 0,
+    limit: int = 100,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Retrieve vaccination records.
+    """
+    # 获取用户所有的婴儿
+    babies = crud.baby.get_multi_by_owner(db=db, owner_id=current_user.id)
+    baby_ids = [baby.id for baby in babies]
+    # 根据婴儿ID列表获取疫苗记录
+    vaccinations = []
+    for baby_id in baby_ids:
+        baby_vaccinations = crud.vaccination.get_multi_by_baby(db=db, baby_id=baby_id, skip=skip, limit=limit)
+        vaccinations.extend(baby_vaccinations)
+    return vaccinations
+@router.post("/", response_model=schemas.Vaccination)
+def create_vaccination(
+    *,
+    db: Session = Depends(deps.get_db),
+    vaccination_in: schemas.VaccinationCreate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Create new vaccination record.
+    """
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=vaccination_in.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    vaccination = crud.vaccination.create_with_baby(db=db, obj_in=vaccination_in, baby_id=vaccination_in.baby_id)
+    return vaccination
+@router.put("/{id}", response_model=schemas.Vaccination)
+def update_vaccination(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    vaccination_in: schemas.VaccinationUpdate,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Update a vaccination record.
+    """
+    vaccination = crud.vaccination.get(db=db, id=id)
+    if not vaccination:
+        raise HTTPException(status_code=404, detail="Vaccination record not found")
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=vaccination.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    vaccination = crud.vaccination.update(db=db, db_obj=vaccination, obj_in=vaccination_in)
+    return vaccination
+@router.get("/{id}", response_model=schemas.Vaccination)
+def read_vaccination(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Get vaccination record by ID.
+    """
+    vaccination = crud.vaccination.get(db=db, id=id)
+    if not vaccination:
+        raise HTTPException(status_code=404, detail="Vaccination record not found")
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=vaccination.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    return vaccination
+@router.delete("/{id}", response_model=schemas.Vaccination)
+def delete_vaccination(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: int,
+    current_user: models.User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Delete a vaccination record.
+    """
+    vaccination = crud.vaccination.get(db=db, id=id)
+    if not vaccination:
+        raise HTTPException(status_code=404, detail="Vaccination record not found")
+    # Check if baby belongs to user
+    baby = crud.baby.get(db=db, id=vaccination.baby_id)
+    if not baby or baby.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Not enough permissions")
+    vaccination = crud.vaccination.remove(db=db, id=id)
+    return vaccination// ========== baby_growth_frontend\src\views\auth\Login.vue ==========
+<template>
+  <div class="login-container">
+    <el-card class="login-card">
+      <template #header>
+        <div class="card-header">
+          <h2>宝宝成长记录系统</h2>
+          <p>请登录您的账户</p>
+        </div>
+      </template>
+      <el-form
+        ref="loginFormRef"
+        :model="loginForm"
+        :rules="loginRules"
+        label-width="0"
+        size="large"
+      >
+        <el-form-item prop="username">
+          <el-input
+            v-model="loginForm.username"
+            placeholder="用户名"
+            prefix-icon="User"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item prop="password">
+          <el-input
+            v-model="loginForm.password"
+            type="password"
+            placeholder="密码"
+            prefix-icon="Lock"
+            show-password
+            clearable
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button
+            type="primary"
+            :loading="loading"
+            @click="handleLogin"
+            style="width: 100%"
+          >
+            登录
+          </el-button>
+        </el-form-item>
+      </el-form>
+      <div class="login-footer">
+        <el-link type="primary" @click="$router.push('/register')">没有账户？立即注册</el-link>
+      </div>
+    </el-card>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, reactive } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
+import type { FormInstance, FormRules } from 'element-plus'
+const router = useRouter()
+const authStore = useAuthStore()
+const loginFormRef = ref<FormInstance>()
+const loading = ref(false)
+const loginForm = reactive({
+  username: '',
+  password: ''
+})
+const loginRules: FormRules = {
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' }
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' }
+  ]
+}
+const handleLogin = async () => {
+  if (!loginFormRef.value) return
+  await loginFormRef.value.validate(async (valid) => {
+    if (valid) {
+      loading.value = true
+      try {
+        await authStore.loginUser({
+          username: loginForm.username,
+          password: loginForm.password
+        })
+        ElMessage.success('登录成功')
+        router.push('/dashboard')
+      } catch (error: any) {
+        ElMessage.error(error.message || '登录失败')
+      } finally {
+        loading.value = false
+      }
+    }
+  })
+}
+</script>
+<style scoped>
+.login-container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 20px;
+}
+.login-card {
+  width: 400px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
+}
+.card-header {
+  text-align: center;
+}
+.card-header h2 {
+  margin: 0 0 8px 0;
+  color: #303133;
+  font-size: 24px;
+  font-weight: 600;
+}
+.card-header p {
+  margin: 0;
+  color: #606266;
+  font-size: 14px;
+}
+.login-footer {
+  text-align: center;
+  margin-top: 16px;
+}
+</style>// ========== baby_growth_frontend\src\views\auth\Register.vue ==========
+<template>
+  <div class="register-container">
+    <el-card class="register-card">
+      <template #header>
+        <div class="card-header">
+          <h2>用户注册</h2>
+          <p>创建您的宝宝成长记录账户</p>
+        </div>
+      </template>
+      <el-form
+        ref="registerFormRef"
+        :model="registerForm"
+        :rules="registerRules"
+        label-width="80px"
+        size="large"
+      >
+        <el-form-item label="用户名" prop="username">
+          <el-input
+            v-model="registerForm.username"
+            placeholder="请输入用户名"
+            prefix-icon="User"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="邮箱" prop="email">
+          <el-input
+            v-model="registerForm.email"
+            placeholder="请输入邮箱"
+            prefix-icon="Message"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="registerForm.password"
+            type="password"
+            placeholder="请输入密码"
+            prefix-icon="Lock"
+            show-password
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="确认密码" prop="confirmPassword">
+          <el-input
+            v-model="registerForm.confirmPassword"
+            type="password"
+            placeholder="请确认密码"
+            prefix-icon="Lock"
+            show-password
+            clearable
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button
+            type="primary"
+            :loading="loading"
+            @click="handleRegister"
+            style="width: 100%"
+          >
+            注册
+          </el-button>
+        </el-form-item>
+      </el-form>
+      <div class="register-footer">
+        <el-link type="primary" @click="$router.push('/login')">已有账户？立即登录</el-link>
+      </div>
+    </el-card>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, reactive } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
+import type { FormInstance, FormRules } from 'element-plus'
+const router = useRouter()
+const authStore = useAuthStore()
+const registerFormRef = ref<FormInstance>()
+const loading = ref(false)
+const registerForm = reactive({
+  username: '',
+  email: '',
+  password: '',
+  confirmPassword: ''
+})
+const registerRules: FormRules = {
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { min: 3, max: 20, message: '用户名长度在 3 到 20 个字符', trigger: 'blur' }
+  ],
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, message: '密码长度不能少于 6 位', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请确认密码', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        if (value !== registerForm.password) {
+          callback(new Error('两次输入密码不一致'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+const handleRegister = async () => {
+  if (!registerFormRef.value) return
+  await registerFormRef.value.validate(async (valid) => {
+    if (valid) {
+      loading.value = true
+      try {
+        await authStore.registerUser({
+          username: registerForm.username,
+          email: registerForm.email,
+          password: registerForm.password
+        })
+        ElMessage.success('注册成功，请登录')
+        router.push('/login')
+      } catch (error: any) {
+        ElMessage.error(error.message || '注册失败')
+      } finally {
+        loading.value = false
+      }
+    }
+  })
+}
+</script>
+<style scoped>
+.register-container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 20px;
+}
+.register-card {
+  width: 500px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
+}
+.card-header {
+  text-align: center;
+}
+.card-header h2 {
+  margin: 0 0 8px 0;
+  color: #303133;
+  font-size: 24px;
+  font-weight: 600;
+}
+.card-header p {
+  margin: 0;
+  color: #606266;
+  font-size: 14px;
+}
+.register-footer {
+  text-align: center;
+  margin-top: 16px;
+}
+</style>// ========== baby_growth_frontend\src\views\baby\AddBaby.vue ==========
+<template>
+  <div class="add-baby">
+    <el-card>
+      <template #header>
+        <div class="card-header">
+          <span>添加宝宝</span>
+        </div>
+      </template>
+      <el-form 
+        :model="form" 
+        :rules="rules" 
+        ref="formRef"
+        label-width="100px"
+        style="max-width: 500px;"
+      >
+        <el-form-item label="宝宝姓名" prop="name">
+          <el-input v-model="form.name" placeholder="请输入宝宝姓名" />
+        </el-form-item>
+        <el-form-item label="性别" prop="gender">
+          <el-radio-group v-model="form.gender">
+            <el-radio label="男">男</el-radio>
+            <el-radio label="女">女</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="出生日期" prop="birth_date">
+          <el-date-picker
+            v-model="form.birth_date"
+            type="date"
+            placeholder="请选择出生日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+          />
+        </el-form-item>
+        <el-form-item label="头像">
+          <el-upload
+            class="avatar-uploader"
+            action="#"
+            :show-file-list="false"
+            :on-change="handleAvatarChange"
+            :auto-upload="false"
+            accept="image/*"
+          >
+            <img v-if="imageUrl" :src="imageUrl" class="avatar" />
+            <el-icon v-else class="avatar-uploader-icon">
+              <Plus />
+            </el-icon>
+          </el-upload>
+        </el-form-item>
+        <el-divider content-position="left">出生信息</el-divider>
+        <el-form-item label="血型">
+          <el-select v-model="form.blood_type" placeholder="请选择血型" clearable>
+            <el-option label="A型" value="A" />
+            <el-option label="B型" value="B" />
+            <el-option label="AB型" value="AB" />
+            <el-option label="O型" value="O" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="出生身高(cm)">
+          <el-input-number v-model="form.birth_height" :min="30" :max="70" placeholder="请输入出生身高" />
+        </el-form-item>
+        <el-form-item label="出生体重(g)">
+          <el-input-number v-model="form.birth_weight" :min="1000" :max="6000" placeholder="请输入出生体重" />
+        </el-form-item>
+        <el-divider content-position="left">健康信息</el-divider>
+        <el-form-item label="过敏信息">
+          <el-input
+            v-model="form.allergy_info"
+            type="textarea"
+            :rows="3"
+            placeholder="请填写过敏信息，如：无 / 牛奶过敏"
+          />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input
+            v-model="form.notes"
+            type="textarea"
+            :rows="3"
+            placeholder="其他需要备注的信息"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="submitForm" :loading="submitting">提交</el-button>
+          <el-button @click="goBack">返回</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, reactive } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
+import { createBaby } from '@/services/api'
+const router = useRouter()
+const formRef = ref()
+const submitting = ref(false)
+const imageUrl = ref('')
+const form = reactive({
+  name: '',
+  gender: '男',
+  birth_date: '',
+  avatar: '',
+  blood_type: '',
+  birth_height: undefined as number | undefined,
+  birth_weight: undefined as number | undefined,
+  allergy_info: '',
+  notes: ''
+})
+const rules = {
+  name: [
+    { required: true, message: '请输入宝宝姓名', trigger: 'blur' },
+    { min: 1, max: 20, message: '长度在1到20个字符之间', trigger: 'blur' }
+  ],
+  gender: [
+    { required: true, message: '请选择性别', trigger: 'change' }
+  ],
+  birth_date: [
+    { required: true, message: '请选择出生日期', trigger: 'change' }
+  ]
+}
+const handleAvatarChange = (file: any) => {
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    imageUrl.value = e.target?.result as string
+    form.avatar = e.target?.result as string
+  }
+  reader.readAsDataURL(file.raw)
+}
+const submitForm = async () => {
+  if (!formRef.value) return
+  await formRef.value.validate((valid: boolean) => {
+    if (valid) {
+      submitting.value = true
+      createBaby(form)
+        .then(() => {
+          ElMessage.success('宝宝信息添加成功')
+          router.push('/dashboard')
+        })
+        .catch(err => {
+          ElMessage.error(`添加失败: ${err.message || '未知错误'}`)
+        })
+        .finally(() => {
+          submitting.value = false
+        })
+    } else {
+      ElMessage.error('请填写必填项')
+    }
+  })
+}
+const goBack = () => {
+  router.go(-1)
+}
+</script>
+<style scoped>
+.add-baby {
+  padding: 20px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.avatar-uploader {
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: var(--el-transition-duration-fast);
+}
+.avatar-uploader:hover {
+  border-color: var(--el-color-primary);
+}
+.avatar-uploader-icon {
+  font-size: 28px;
+  color: #8c939d;
+  width: 178px;
+  height: 178px;
+  text-align: center;
+}
+.avatar {
+  width: 178px;
+  height: 178px;
+  display: block;
+}
+</style>// ========== baby_growth_frontend\src\views\baby\BabyList.vue ==========
+<template>
+  <div class="baby-list">
+    <el-page-header @back="goBack" content="我的宝宝" />
+    <div class="list-actions">
+      <el-button type="primary" @click="goToAddBaby">添加宝宝</el-button>
+      <span class="baby-count">共 {{ babies.length }} 个宝宝</span>
+    </div>
+    <div v-if="loading" class="loading">
+      <el-skeleton :rows="6" animated />
+    </div>
+    <div v-else-if="babies.length > 0" class="babies-container">
+      <el-row :gutter="20">
+        <el-col
+          v-for="baby in babies"
+          :key="baby.id"
+          :xs="24"
+          :sm="12"
+          :md="8"
+          :lg="6"
+        >
+          <el-card class="baby-card" shadow="hover" @click="goToBaby(baby.id)">
+            <div class="baby-avatar">
+              <el-avatar :size="80" :src="baby.avatar || defaultAvatar">
+                <img :src="defaultAvatar" alt="默认头像" />
+              </el-avatar>
+            </div>
+            <div class="baby-info">
+              <h3>{{ baby.name }}</h3>
+              <p class="baby-age">{{ baby.age_display }}</p>
+              <p class="baby-gender">{{ baby.gender === '男' ? '👦' : '👧' }} {{ baby.gender }}</p>
+              <p class="baby-birth">{{ formatDate(baby.birth_date) }}</p>
+            </div>
+            <div class="baby-actions" @click.stop>
+              <el-button size="small" type="primary" @click="goToBaby(baby.id)">查看详情</el-button>
+              <el-button size="small" @click="goToEdit(baby.id)">编辑</el-button>
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
+    </div>
+    <el-empty v-else description="还没有添加宝宝信息">
+      <el-button type="primary" @click="goToAddBaby">添加第一个宝宝</el-button>
+    </el-empty>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { getBabies } from '@/services/api'
+const router = useRouter()
+const babies = ref<any[]>([])
+const loading = ref(true)
+const defaultAvatar = 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
+const goBack = () => {
+  router.push('/dashboard')
+}
+const goToAddBaby = () => {
+  router.push('/babies/add')
+}
+const goToBaby = (id: number) => {
+  router.push(`/babies/${id}`)
+}
+const goToEdit = (id: number) => {
+  router.push(`/babies/edit/${id}`)
+}
+const formatDate = (dateString: string) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return date.toLocaleDateString('zh-CN')
+}
+const loadBabies = async () => {
+  try {
+    loading.value = true
+    babies.value = await getBabies()
+  } catch (error: any) {
+    ElMessage.error('获取宝宝列表失败: ' + error.message)
+    babies.value = []
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(() => {
+  loadBabies()
+})
+</script>
+<style scoped>
+.baby-list {
+  padding: 20px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.list-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 20px 0;
+}
+.baby-count {
+  color: #909399;
+  font-size: 14px;
+}
+.loading {
+  padding: 40px 0;
+}
+.babies-container {
+  margin-top: 20px;
+}
+.baby-card {
+  cursor: pointer;
+  margin-bottom: 20px;
+  transition: transform 0.2s, box-shadow 0.2s;
+  text-align: center;
+}
+.baby-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+.baby-avatar {
+  margin-bottom: 15px;
+}
+.baby-info h3 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  color: #303133;
+}
+.baby-age {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  color: #606266;
+}
+.baby-gender {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  color: #606266;
+}
+.baby-birth {
+  margin: 0 0 15px 0;
+  font-size: 12px;
+  color: #909399;
+}
+.baby-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+</style>
+// ========== baby_growth_frontend\src\views\baby\BabyProfile.vue ==========
+<template>
+  <div class="baby-profile-container">
+    <el-page-header @back="goBack" content="宝宝档案" />
+    <div v-if="baby" class="profile-content">
+      <el-card class="baby-card">
+        <div class="baby-header">
+          <div class="avatar-section">
+            <el-avatar :size="100" :src="baby.avatar || defaultAvatar">
+              <img :src="defaultAvatar" alt="默认头像" />
+            </el-avatar>
+          </div>
+            <div class="info-section">
+            <h2>{{ baby.name }}</h2>
+            <div class="info-row">
+              <span class="gender">{{ baby.gender === '男' ? '👦' : '👧' }} {{ baby.gender }}</span>
+              <span class="age">{{ baby.age_display }}</span>
+            </div>
+            <div class="info-row">
+              <span>出生日期: {{ formatDate(baby.birth_date) }}</span>
+            </div>
+            <div class="info-row" v-if="baby.blood_type || baby.birth_height || baby.birth_weight">
+              <span v-if="baby.blood_type">血型: {{ baby.blood_type }}型</span>
+              <span v-if="baby.birth_height">出生身高: {{ baby.birth_height }}cm</span>
+              <span v-if="baby.birth_weight">出生体重: {{ baby.birth_weight }}g</span>
+            </div>
+            <div class="info-row" v-if="baby.allergy_info">
+              <span class="allergy-info">过敏信息: {{ baby.allergy_info }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <el-button type="primary" @click="showGrowthReport">查看成长报告</el-button>
+          <el-button @click="editBaby">编辑宝宝信息</el-button>
+          <el-button @click="goToPhotos">宝宝照片</el-button>
+        </div>
+      </el-card>
+      <el-tabs class="profile-tabs">
+        <el-tab-pane label="成长记录" name="growth">
+          <div class="records-list">
+            <el-table :data="growthRecords" style="width: 100%">
+              <el-table-column prop="record_type" label="类型" width="120"></el-table-column>
+              <el-table-column prop="value" label="数值" width="120">
+                <template #default="{ row }">
+                  {{ row.value || '-' }}
+                  <span v-if="row.value">{{ row.unit }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="record_date" label="记录日期">
+                <template #default="{ row }">
+                  {{ formatDate(row.record_date) }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="notes" label="备注"></el-table-column>
+              <el-table-column label="操作" width="150">
+                <template #default="{ row }">
+                  <el-button size="small" @click="editRecord(row)">编辑</el-button>
+                  <el-button size="small" type="danger" @click="deleteRecord(row.id)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-button @click="addNewRecord" style="margin-top: 20px;">添加新记录</el-button>
+          </div>
+        </el-tab-pane>
+        <el-tab-pane label="疫苗记录" name="vaccines">
+          <div class="vaccines-list">
+            <el-table :data="vaccinations" style="width: 100%">
+              <el-table-column prop="vaccine_name" label="疫苗名称" width="150"></el-table-column>
+              <el-table-column prop="vaccine_date" label="接种日期">
+                <template #default="{ row }">
+                  {{ formatDate(row.vaccine_date) }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="next_due_date" label="下次预约">
+                <template #default="{ row }">
+                  {{ row.next_due_date ? formatDate(row.next_due_date) : '无' }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="notes" label="备注"></el-table-column>
+              <el-table-column label="操作" width="150">
+                <template #default="{ row }">
+                  <el-button size="small" @click="editVaccination(row)">编辑</el-button>
+                  <el-button size="small" type="danger" @click="deleteVaccination(row.id)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-button @click="addNewVaccination" style="margin-top: 20px;">添加疫苗记录</el-button>
+          </div>
+        </el-tab-pane>
+        <el-tab-pane label="生活照片" name="photos">
+          <div class="photos-section">
+            <div class="photos-header">
+              <el-button type="primary" @click="goToUploadPhoto">上传照片</el-button>
+            </div>
+            <div class="photos-grid" v-if="photos.length > 0">
+              <el-card
+                v-for="photo in photos"
+                :key="photo.id"
+                class="photo-card"
+                :body-style="{ padding: '0px' }"
+              >
+                <el-image
+                  :src="getPhotoUrl(photo.file_path)"
+                  :preview-src-list="[getPhotoUrl(photo.file_path)]"
+                  fit="cover"
+                  class="photo-image"
+                />
+                <div class="photo-info">
+                  <div class="photo-title">{{ photo.title || '照片' }}</div>
+                  <div class="photo-date">{{ formatDate(photo.photo_date) }}</div>
+                  <el-button size="small" type="danger" @click="deletePhoto(photo.id)">删除</el-button>
+                </div>
+              </el-card>
+            </div>
+            <el-empty v-else description="暂无照片" />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+    <div v-else class="loading">
+      <el-skeleton :rows="6" animated />
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getBaby } from '@/services/api'
+import { getGrowthRecords, deleteGrowthRecord } from '@/services/api'
+import { getVaccinations, deleteVaccination as deleteVaccinationApi } from '@/services/api'
+import { getBabyPhotos, deleteBabyPhoto } from '@/services/api'
+const router = useRouter()
+const route = useRoute()
+const babyId = parseInt(route.params.id as string)
+const baby = ref<any>(null)
+const growthRecords = ref<any[]>([])
+const vaccinations = ref<any[]>([])
+const photos = ref<any[]>([])
+const defaultAvatar = 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
+const goBack = () => {
+  router.go(-1)
+}
+const showGrowthReport = () => {
+  router.push(`/records/report/${babyId}`)
+}
+const formatDate = (dateString: string) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return date.toLocaleDateString('zh-CN')
+}
+const editBaby = () => {
+  router.push(`/babies/edit/${babyId}`)
+}
+const goToPhotos = () => {
+  router.push(`/photos/${babyId}`)
+}
+const goToUploadPhoto = () => {
+  router.push(`/photos/upload/${babyId}`)
+}
+const getPhotoUrl = (filePath: string) => {
+  if (!filePath) return ''
+  return 'http://localhost:8003/' + filePath.replace(/\\/g, '/')
+}
+const deletePhoto = async (id: number) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这张照片吗?', '确认删除', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await deleteBabyPhoto(id)
+    ElMessage.success('删除成功')
+    loadPhotos()
+  } catch (error) {
+    console.log('取消删除')
+  }
+}
+const addNewRecord = () => {
+  router.push(`/records/add?babyId=${babyId}`)
+}
+
+const editRecord = (record: any) => {
+  router.push(`/records/edit/${record.id}`)
+}
+
+const deleteRecord = async (id: number) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这条记录吗?', '确认删除', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    await deleteGrowthRecord(id)
+    ElMessage.success('删除成功')
+    loadGrowthRecords()
+  } catch (error) {
+    console.log('取消删除')
+  }
+}
+
+const addNewVaccination = () => {
+  router.push(`/vaccinations/add?babyId=${babyId}`)
+}
+
+const editVaccination = (vaccination: any) => {
+  router.push(`/vaccinations/edit/${vaccination.id}`)
+}
+
+const deleteVaccination = async (id: number) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这条疫苗记录吗?', '确认删除', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    await deleteVaccinationApi(id)
+    ElMessage.success('删除成功')
+    loadVaccinations()
+  } catch (error) {
+    console.log('取消删除')
+  }
+}
+
+const loadBaby = async () => {
+  try {
+    const response = await getBaby(babyId)
+    baby.value = response
+  } catch (error: any) {
+    ElMessage.error('获取宝宝信息失败: ' + error.message)
+  }
+}
+
+\end{Verbatim}
+
+\newpage
+\begin{center}\large\bfseries —— 后30页（第3913--5410行）——\end{center}
+
+\begin{Verbatim}[fontsize=\small]
+def test_login():
+    """测试登录"""
+    try:
+        print("\n🔐 测试用户登录...")
+        url = "http://localhost:8003/api/v1/auth/login/access-token"
+        data = {
+            "username": "test",
+            "password": "123"
+        }
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+        response = requests.post(url, data=data, headers=headers, timeout=5)
+        print(f"登录状态码: {response.status_code}")
+        print(f"登录响应: {response.text}")
+        return response.status_code == 200
+    except Exception as e:
+        print(f"登录失败: {e}")
+        return False
+if __name__ == "__main__":
+    print("🧪 开始测试后端API...")
+    print("=" * 50)
+    # 等待服务器启动
+    print("⏳ 等待服务器启动...")
+    time.sleep(3)
+    api_ok = test_api()
+    if api_ok:
+        register_ok = test_register()
+        login_ok = test_login()
+        print("\n" + "=" * 50)
+        print("📊 测试结果汇总:")
+        print(f"API连接: {'✅ 通过' if api_ok else '❌ 失败'}")
+        print(f"用户注册: {'✅ 通过' if register_ok else '❌ 失败'}")
+        print(f"用户登录: {'✅ 通过' if login_ok else '❌ 失败'}")
+        if api_ok and register_ok and login_ok:
+            print("\n🎉 所有测试通过！CORS和认证问题已解决。")
+        elif api_ok:
+            print("\n⚠️  API连接正常，但认证功能可能需要进一步检查。")
+        else:
+            print("\n❌ 服务器可能未正常启动或存在其他问题。")
+    else:
+        print("\n❌ 服务器未启动或无法访问。请检查：")
+        print("1. 服务器是否正在运行")
+        print("2. 端口8003是否被占用")
+        print("3. 防火墙设置")// ========== baby_growth_api\start.py ==========
+#!/usr/bin/env python3
+"""
+宝宝成长记录系统 - 启动脚本
+"""
+import uvicorn
+if __name__ == "__main__":
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8003,
+        reload=True,
+        log_level="info",
+        reload_dirs=["app/"]
+    )// ========== baby_growth_api\start_production.py ==========
+#!/usr/bin/env python3
+"""
+宝宝成长记录系统 - 生产环境启动脚本
+"""
+import uvicorn
+if __name__ == "__main__":
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8003,
+        workers=4,
+        log_level="info"
+    )// ========== baby_growth_api\system_demo.py ==========
+#!/usr/bin/env python3
+"""
+宝宝成长记录系统 - 完整功能演示和验证脚本
+"""
+import json
+import sys
+import os
+import sqlite3
+import subprocess
+from datetime import datetime, date
+def print_header(title):
+    """打印标题"""
+    print("\n" + "="*60)
+    print(f"🚀 {title}")
+    print("="*60)
+def print_section(title):
+    """打印章节标题"""
+    print(f"\n📋 {title}")
+    print("-" * 40)
+def check_database():
+    """检查数据库连接和表结构"""
+    print_section("数据库检查")
+    try:
+        # 检查数据库文件是否存在
+        if os.path.exists('baby_growth.db'):
+            print("✅ 数据库文件存在")
+        else:
+            print("❌ 数据库文件不存在")
+            return False
+        # 连接数据库
+        conn = sqlite3.connect('baby_growth.db')
+        cursor = conn.cursor()
+        # 获取表列表
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
+        tables = cursor.fetchall()
+        print(f"📊 数据库表数量: {len(tables)}")
+        for table in tables:
+            print(f"  - {table[0]}")
+        # 检查数据
+        for table in tables:
+            table_name = table[0]
+            cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
+            count = cursor.fetchone()[0]
+            print(f"  - {table_name}: {count} 条记录")
+        conn.close()
+        print("✅ 数据库连接正常")
+        return True
+    except Exception as e:
+        print(f"❌ 数据库检查失败: {e}")
+        return False
+def check_api_import():
+    """检查API导入"""
+    print_section("API模块检查")
+    modules = [
+        'app.main',
+        'app.core.config',
+        'app.core.database', 
+        'app.core.security',
+        'app.models.user',
+        'app.models.baby',
+        'app.models.growth_record',
+        'app.models.vaccination',
+        'app.schemas.user',
+        'app.schemas.baby',
+        'app.schemas.growth_record',
+        'app.schemas.vaccination',
+        'app.crud.user',
+        'app.crud.baby',
+        'app.crud.growth_record',
+        'app.crud.vaccination',
+        'app.api.deps'
+    ]
+    success_count = 0
+    for module in modules:
+        try:
+            __import__(module)
+            print(f"✅ {module}")
+            success_count += 1
+        except Exception as e:
+            print(f"❌ {module}: {e}")
+    print(f"📊 模块导入成功率: {success_count}/{len(modules)} ({success_count/len(modules)*100:.1f}%)")
+    return success_count == len(modules)
+def create_sample_data():
+    """创建示例数据"""
+    print_section("创建示例数据")
+    try:
+        conn = sqlite3.connect('baby_growth.db')
+        cursor = conn.cursor()
+        # 检查是否已有管理员用户
+        cursor.execute("SELECT id FROM users WHERE username = 'admin'")
+        if cursor.fetchone():
+            print("✅ 管理员用户已存在")
+        else:
+            # 创建管理员用户
+            cursor.execute("""
+                INSERT INTO users (username, email, hashed_password, is_active, is_superuser, created_at)
+                VALUES ('admin', 'admin@example.com', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/Lew6B5E.H0fF.XyG', 1, 1, datetime('now'))
+            """)
+            print("✅ 创建管理员用户")
+        # 获取用户ID
+        cursor.execute("SELECT id FROM users WHERE username = 'admin'")
+        user_id = cursor.fetchone()[0]
+        # 检查是否已有示例宝宝
+        cursor.execute("SELECT id FROM babies WHERE name = '小明'")
+        if cursor.fetchone():
+            print("✅ 示例宝宝已存在")
+            baby_id = cursor.fetchone()[0]
+        else:
+            # 创建示例宝宝
+            cursor.execute("""
+                INSERT INTO babies (name, birth_date, gender, user_id, created_at, updated_at)
+                VALUES ('小明', '2023-01-15', '男', ?, datetime('now'), datetime('now'))
+            """, (user_id,))
+            baby_id = cursor.lastrowid
+            print("✅ 创建示例宝宝")
+        # 添加一些成长记录
+        cursor.execute("SELECT COUNT(*) FROM growth_records WHERE baby_id = ?", (baby_id,))
+        if cursor.fetchone()[0] == 0:
+            # 身高记录
+            records = [
+                (baby_id, '身高', '50', 'cm', '2023-01-15', '出生时'),
+                (baby_id, '身高', '60', 'cm', '2023-03-15', '2个月'),
+                (baby_id, '身高', '70', 'cm', '2023-06-15', '5个月'),
+                (baby_id, '身高', '75', 'cm', '2023-09-15', '8个月'),
+            ]
+            for record in records:
+                cursor.execute("""
+                    INSERT INTO growth_records (baby_id, record_type, value, unit, record_date, notes, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                """, record)
+            # 体重记录
+            weight_records = [
+                (baby_id, '体重', '3.2', 'kg', '2023-01-15', '出生时'),
+                (baby_id, '体重', '6.5', 'kg', '2023-03-15', '2个月'),
+                (baby_id, '体重', '8.8', 'kg', '2023-06-15', '5个月'),
+                (baby_id, '体重', '10.2', 'kg', '2023-09-15', '8个月'),
+            ]
+            for record in weight_records:
+                cursor.execute("""
+                    INSERT INTO growth_records (baby_id, record_type, value, unit, record_date, notes, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                """, record)
+            print("✅ 创建成长记录")
+        # 添加疫苗记录
+        cursor.execute("SELECT COUNT(*) FROM vaccinations WHERE baby_id = ?", (baby_id,))
+        if cursor.fetchone()[0] == 0:
+            vaccines = [
+                (baby_id, '乙肝疫苗', '2023-01-16', '2023-02-16', '出生后第一天接种'),
+                (baby_id, '卡介苗', '2023-01-16', None, '出生后第一天接种'),
+                (baby_id, '百白破疫苗', '2023-02-16', '2023-05-16', '2个月时接种'),
+                (baby_id, '脊髓灰质炎疫苗', '2023-02-16', '2023-05-16', '2个月时接种'),
+            ]
+            for vaccine in vaccines:
+                cursor.execute("""
+                    INSERT INTO vaccinations (baby_id, vaccine_name, vaccine_date, next_due_date, notes, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                """, vaccine)
+            print("✅ 创建疫苗记录")
+        conn.commit()
+        conn.close()
+        return True
+    except Exception as e:
+        print(f"❌ 创建示例数据失败: {e}")
+        return False
+def test_fastapi_import():
+    """测试FastAPI应用导入"""
+    print_section("FastAPI应用测试")
+    try:
+        from app.main import app
+        print("✅ FastAPI应用创建成功")
+        # 检查路由
+        routes = []
+        for route in app.routes:
+            if hasattr(route, 'path'):
+                routes.append(route.path)
+        print(f"📊 已注册路由数量: {len(routes)}")
+        for route in routes[:10]:  # 显示前10个路由
+            print(f"  - {route}")
+        if len(routes) > 10:
+            print(f"  ... 还有 {len(routes) - 10} 个路由")
+        return True
+    except Exception as e:
+        print(f"❌ FastAPI应用测试失败: {e}")
+        return False
+def check_frontend_structure():
+    """检查前端项目结构"""
+    print_section("前端项目结构检查")
+    frontend_dir = '../baby_growth_frontend'
+    if not os.path.exists(frontend_dir):
+        print("❌ 前端目录不存在")
+        return False
+    files_to_check = [
+        'package.json',
+        'src/main.ts',
+        'src/App.vue',
+        'src/router/index.ts',
+        'src/stores/auth.ts',
+        'src/services/api.ts'
+    ]
+    existing_files = 0
+    for file_path in files_to_check:
+        full_path = os.path.join(frontend_dir, file_path)
+        if os.path.exists(full_path):
+            print(f"✅ {file_path}")
+            existing_files += 1
+        else:
+            print(f"❌ {file_path}")
+    print(f"📊 前端文件完整率: {existing_files}/{len(files_to_check)} ({existing_files/len(files_to_check)*100:.1f}%)")
+    return existing_files == len(files_to_check)
+def show_project_statistics():
+    """显示项目统计信息"""
+    print_section("项目统计信息")
+    # 后端代码统计
+    backend_files = 0
+    backend_lines = 0
+    for root, dirs, files in os.walk('.'):
+        # 跳过某些目录
+        dirs[:] = [d for d in dirs if d not in ['.git', '__pycache__', '.pytest_cache', 'node_modules']]
+        for file in files:
+            if file.endswith('.py'):
+                backend_files += 1
+                try:
+                    with open(os.path.join(root, file), 'r', encoding='utf-8') as f:
+                        backend_lines += len(f.readlines())
+                except:
+                    pass
+    print(f"📊 后端代码:")
+    print(f"  - Python文件数: {backend_files}")
+    print(f"  - 代码行数: {backend_lines}")
+    # 前端代码统计（如果存在）
+    frontend_dir = '../baby_growth_frontend'
+    if os.path.exists(frontend_dir):
+        frontend_files = 0
+        frontend_lines = 0
+        for root, dirs, files in os.walk(frontend_dir):
+            for file in files:
+                if file.endswith(('.ts', '.vue', '.js', '.css')):
+                    frontend_files += 1
+                    try:
+                        with open(os.path.join(root, file), 'r', encoding='utf-8') as f:
+                            frontend_lines += len(f.readlines())
+                    except:
+                        pass
+        print(f"📊 前端代码:")
+        print(f"  - 文件数: {frontend_files}")
+        print(f"  - 代码行数: {frontend_lines}")
+def show_access_info():
+    """显示访问信息"""
+    print_section("访问信息")
+    print("🌐 API文档地址:")
+    print("  - Swagger UI: http://localhost:8003/docs")
+    print("  - ReDoc: http://localhost:8003/redoc")
+    print("  - API测试: http://localhost:8003/")
+    print("\n👤 默认管理员账户:")
+    print("  - 用户名: admin")
+    print("  - 密码: admin123")
+    print("\n💡 功能特色:")
+    print("  ✅ 用户认证和授权系统")
+    print("  ✅ 多宝宝管理")
+    print("  ✅ 成长记录（身高、体重、疫苗、里程碑）")
+    print("  ✅ 数据可视化图表")
+    print("  ✅ 照片上传管理")
+    print("  ✅ 响应式设计")
+    print("  ✅ RESTful API")
+    print("  ✅ Docker容器化部署")
+def main():
+    """主函数"""
+    print_header("宝宝成长记录系统 - 系统验证和演示")
+    print(f"🕒 验证时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    # 检查各个组件
+    results = {}
+    results['database'] = check_database()
+    results['api_import'] = check_api_import()
+    results['fastapi'] = test_fastapi_import()
+    results['frontend'] = check_frontend_structure()
+    # 创建示例数据
+    if results['database']:
+        create_sample_data()
+    # 显示统计信息
+    show_project_statistics()
+    # 显示访问信息
+    show_access_info()
+    # 总结
+    print_header("验证总结")
+    passed_tests = sum(results.values())
+    total_tests = len(results)
+    for test_name, result in results.items():
+        status = "✅ 通过" if result else "❌ 失败"
+        print(f"  {test_name.upper()}: {status}")
+    print(f"\n📊 测试通过率: {passed_tests}/{total_tests} ({passed_tests/total_tests*100:.1f}%)")
+    if passed_tests == total_tests:
+        print("\n🎉 系统验证全部通过！宝宝成长记录系统已准备就绪！")
+    else:
+        print(f"\n⚠️  系统验证部分失败，请检查上述错误信息")
+    print(f"\n🚀 要启动系统，请运行: python start_api_fixed.py")
+if __name__ == "__main__":
+    main()// ========== baby_growth_api\test_auth.py ==========
+import requests
+import json
+from datetime import datetime
+# API 基础URL
+BASE_URL = "http://localhost:8001"
+def test_register():
+    """测试用户注册"""
+    print("=== 测试用户注册 ===")
+    url = f"{BASE_URL}/api/v1/auth/register"
+    data = {
+        "email": "test@example.com",
+        "username": "testuser",
+        "password": "testpass123",
+        "is_active": True,
+        "is_superuser": False
+    }
+    response = requests.post(url, json=data)
+    print(f"状态码: {response.status_code}")
+    print(f"响应: {response.text}")
+    return response.status_code == 200
+def test_login():
+    """测试用户登录"""
+    print("\n=== 测试用户登录 ===")
+    url = f"{BASE_URL}/api/v1/auth/login/access-token"
+    data = {
+        "username": "testuser",
+        "password": "testpass123"
+    }
+    response = requests.post(url, data=data)
+    print(f"状态码: {response.status_code}")
+    print(f"响应: {response.text}")
+    if response.status_code == 200:
+        token_data = response.json()
+        return token_data.get("access_token")
+    return None
+def test_get_user_info(token):
+    """测试获取用户信息"""
+    print("\n=== 测试获取用户信息 ===")
+    url = f"{BASE_URL}/api/v1/users/me"
+    headers = {"Authorization": f"Bearer {token}"}
+    response = requests.get(url, headers=headers)
+    print(f"状态码: {response.status_code}")
+    print(f"响应: {response.text}")
+    return response.status_code == 200
+def main():
+    print("开始测试宝宝成长记录系统API...")
+    # 确保服务器已启动
+    try:
+        response = requests.get(f"{BASE_URL}/")
+        print(f"服务器状态: {response.status_code}")
+        if response.status_code != 200:
+            print("请先启动服务器：uvicorn app.main:app --reload")
+            return
+    except requests.exceptions.ConnectionError:
+        print("无法连接到服务器，请先启动：uvicorn app.main:app --reload")
+        return
+    # 测试注册
+    if test_register():
+        print("✅ 用户注册成功")
+    else:
+        print("❌ 用户注册失败")
+    # 测试登录
+    token = test_login()
+    if token:
+        print("✅ 用户登录成功")
+        # 测试获取用户信息
+        if test_get_user_info(token):
+            print("✅ 获取用户信息成功")
+        else:
+            print("❌ 获取用户信息失败")
+    else:
+        print("❌ 用户登录失败")
+if __name__ == "__main__":
+    main()// ========== baby_growth_api\test_cors_auth.py ==========
+#!/usr/bin/env python3
+"""
+测试CORS和认证功能的脚本
+"""
+import requests
+import json
+def test_cors_options():
+    """测试CORS预检请求"""
+    url = "http://localhost:8003/api/v1/auth/register"
+    headers = {
+        "Origin": "http://localhost:8080",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization"
+    }
+    try:
+        response = requests.options(url, headers=headers)
+        print(f"OPTIONS请求状态码: {response.status_code}")
+        print(f"允许的方法: {response.headers.get('Access-Control-Allow-Methods', 'N/A')}")
+        print(f"允许的头: {response.headers.get('Access-Control-Allow-Headers', 'N/A')}")
+        return response.status_code == 200
+    except Exception as e:
+        print(f"OPTIONS请求失败: {e}")
+        return False
+def test_register():
+    """测试用户注册"""
+    url = "http://localhost:8003/api/v1/auth/register"
+    data = {
+        "username": "testuser",
+        "email": "testuser@example.com", 
+        "password": "test123"
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "Origin": "http://localhost:8080"
+    }
+    try:
+        response = requests.post(url, json=data, headers=headers)
+        print(f"注册状态码: {response.status_code}")
+        print(f"注册响应: {response.text}")
+        return response.status_code == 200
+    except Exception as e:
+        print(f"注册请求失败: {e}")
+        return False
+def test_login():
+    """测试用户登录"""
+    url = "http://localhost:8003/api/v1/auth/login/access-token"
+    data = {
+        "username": "test",
+        "password": "123"
+    }
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Origin": "http://localhost:8080"
+    }
+    try:
+        response = requests.post(url, data=data, headers=headers)
+        print(f"登录状态码: {response.status_code}")
+        print(f"登录响应: {response.text}")
+        return response.status_code == 200
+    except Exception as e:
+        print(f"登录请求失败: {e}")
+        return False
+if __name__ == "__main__":
+    print("🧪 开始测试CORS和认证功能...")
+    print("=" * 50)
+    print("\n1. 测试CORS预检请求...")
+    cors_ok = test_cors_options()
+    print("\n2. 测试用户注册...")
+    register_ok = test_register()
+    print("\n3. 测试用户登录...")
+    login_ok = test_login()
+    print("\n" + "=" * 50)
+    print("📊 测试结果汇总:")
+    print(f"CORS预检: {'✅ 通过' if cors_ok else '❌ 失败'}")
+    print(f"用户注册: {'✅ 通过' if register_ok else '❌ 失败'}")
+    print(f"用户登录: {'✅ 通过' if login_ok else '❌ 失败'}")
+    if cors_ok and register_ok and login_ok:
+        print("\n🎉 所有测试通过！系统运行正常。")
+    else:
+        print("\n⚠️  部分测试失败，请检查服务器配置。")// ========== baby_growth_api\test_runner.py ==========
+import sys
+# 禁用 SSL 密钥日志
+import os
+os.environ['SSLKEYLOGFILE'] = ''
+import requests
+import json
+from datetime import datetime
+# API 基础URL
+BASE_URL = "http://localhost:8000"
+def test_register():
+    """测试用户注册"""
+    print("=== 测试用户注册 ===")
+    url = f"{BASE_URL}/api/v1/auth/register"
+    data = {
+        "email": "test@example.com",
+        "username": "testuser",
+        "password": "testpass123",
+        "is_active": True,
+        "is_superuser": False
+    }
+    response = requests.post(url, json=data)
+    print(f"状态码: {response.status_code}")
+    print(f"响应: {response.text}")
+    return response.status_code == 200
+def test_login():
+    """测试用户登录"""
+    print("\n=== 测试用户登录 ===")
+    url = f"{BASE_URL}/api/v1/auth/login/access-token"
+    data = {
+        "username": "testuser",
+        "password": "testpass123"
+    }
+    response = requests.post(url, data=data)
+    print(f"状态码: {response.status_code}")
+    print(f"响应: {response.text}")
+    if response.status_code == 200:
+        token_data = response.json()
+        return token_data.get("access_token")
+    return None
+def test_get_user_info(token):
+    """测试获取用户信息"""
+    print("\n=== 测试获取用户信息 ===")
+    url = f"{BASE_URL}/api/v1/users/me"
+    headers = {"Authorization": f"Bearer {token}"}
+    response = requests.get(url, headers=headers)
+    print(f"状态码: {response.status_code}")
+    print(f"响应: {response.text}")
+    return response.status_code == 200
+def main():
+    print("开始测试宝宝成长记录系统API...")
+    # 确保服务器已启动
+    try:
+        response = requests.get(f"{BASE_URL}/")
+        print(f"服务器状态: {response.status_code}")
+        if response.status_code not in [200, 401, 403]:
+            print("请先启动服务器：uvicorn app.main:app --reload")
+            return
+    except requests.exceptions.ConnectionError:
+        print("无法连接到服务器，请先启动：uvicorn app.main:app --reload")
+        return
+    # 测试注册
+    if test_register():
+        print("✅ 用户注册成功")
+    else:
+        print("❌ 用户注册失败")
+    # 测试登录
+    token = test_login()
+    if token:
+        print("✅ 用户登录成功")
+        # 测试获取用户信息
+        if test_get_user_info(token):
+            print("✅ 获取用户信息成功")
+        else:
+            print("❌ 获取用户信息失败")
+    else:
+        print("❌ 用户登录失败")
+if __name__ == "__main__":
+    main()// ========== baby_growth_api\__init__.py ==========
+# 宝宝成长记录系统API模块// ========== baby_growth_api\alembic\env.py ==========
+import os
+import sys
+from logging.config import fileConfig
+from sqlalchemy import engine_from_config, create_engine
+from sqlalchemy import pool
+from alembic import context
+# this is the Alembic Config object, which provides
+# access to the values within the .ini file in use.
+config = context.config
+# Interpret the config file for Python logging.
+# This line sets up loggers basically.
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+# Add your model's MetaData object here
+# for autogenerate support
+# from myapp import mymodel
+# target_metadata = mymodel.Base.metadata
+from app.core.database import Base
+target_metadata = Base.metadata
+# Get database URL from environment variable or use default
+def get_url():
+    return os.getenv("SQLALCHEMY_DATABASE_URI", "postgresql://postgres:123456@localhost/baby_growth")
+# other values from the config, defined by the needs of env.py,
+# can be acquired:
+# my_important_option = config.get_main_option("my_important_option")
+# ... etc.
+def run_migrations_offline() -> None:
+    """Run migrations in 'offline' mode.
+    This configures the context with just a URL
+    and not an Engine, though an Engine is acceptable
+    here as well.  By skipping the Engine creation
+    we don't even need a DBAPI to be available.
+    Calls to context.execute() here emit the given string to the
+    script output.
+    """
+    url = get_url()
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+def run_migrations_online() -> None:
+    """Run migrations in 'online' mode.
+    In this scenario we need to create an Engine
+    and associate a connection with the context.
+    """
+    url = get_url()
+    connectable = create_engine(url, poolclass=pool.NullPool)
+    with connectable.connect() as connection:
+        context.configure(
+            connection=connection, target_metadata=target_metadata
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()// ========== baby_growth_api\app\main.py ==========
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from app.core.config import settings
+from app.api.v1.api import api_router
+app = FastAPI(
+    title=settings.PROJECT_NAME,
+    openapi_url=f"{settings.API_V1_STR}/openapi.json"
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
+import os
+os.makedirs("uploads/photos", exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+app.include_router(api_router, prefix=settings.API_V1_STR)
+@app.get("/")
+def root():
+    return {"message": "宝宝成长记录系统API"}
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8080)// ========== baby_growth_api\app\__init__.py ==========
+from .models import User, Baby, GrowthRecord, Vaccination
+from .core.database import Base
+from . import crud, schemas// ========== baby_growth_api\app\core\config.py ==========
+from typing import List, Optional, Union
+from pydantic import AnyHttpUrl, field_validator, ValidationInfo
+from pydantic_settings import BaseSettings
+class Settings(BaseSettings):
+    API_V1_STR: str = "/api/v1"
+    SECRET_KEY: str = "baby_growth_system_secret_key"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8  # 8 days
+    SERVER_NAME: str = "Baby Growth API"
+    SERVER_HOST: AnyHttpUrl = "http://localhost"
+    PROJECT_NAME: str = "宝宝成长记录系统"
+    # BACKEND_CORS_ORIGINS is a JSON-formatted list of origins
+    # e.g: '["http://localhost", "http://localhost:4200", "http://localhost:3000"]'
+    BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = [
+        "http://localhost:3000",  # React dev server
+        "http://localhost:8080",  # Vue dev server
+        "http://localhost:8081",  # Vue dev server alt
+        "http://localhost:8082",  # Vue dev server current
+        "http://localhost:5173",  # Vite dev server
+        "http://127.0.0.1:8080",
+        "http://127.0.0.1:8081",
+        "http://127.0.0.1:8082",
+    ]
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def assemble_cors_origins(
+        cls, v: Union[str, List[str]]
+    ) -> Union[List[str], str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip() for i in v.split(",")]
+        elif isinstance(v, (list, str)):
+            return v
+        raise ValueError(v)
+    # Database
+    SQLALCHEMY_DATABASE_URI: Optional[str] = None
+    # First Superuser
+    FIRST_SUPERUSER: str = "admin@example.com"
+    FIRST_SUPERUSER_PASSWORD: str = "123456"
+    class Config:
+        case_sensitive = True
+        env_file = ".env"
+settings = Settings()// ========== baby_growth_api\app\core\database.py ==========
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from app.core.config import settings
+engine = create_engine(settings.SQLALCHEMY_DATABASE_URI)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+class Base(DeclarativeBase):
+    pass
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()// ========== baby_growth_api\app\core\security.py ==========
+from datetime import datetime, timedelta
+from typing import Any, Union, Optional
+from jose import jwt
+from passlib.context import CryptContext
+from passlib.exc import UnknownHashError
+from app.core.config import settings
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+ALGORITHM = "HS256"
+def create_access_token(
+    subject: Union[str, Any], expires_delta: timedelta = None
+) -> str:
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(
+            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+        )
+    to_encode = {"exp": expire, "sub": str(subject)}
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """
+    验证密码，支持多种哈希格式：bcrypt和HMAC-SHA256
+    """
+    # 首先尝试HMAC-SHA256验证（兼容当前存储的密码格式）
+    try:
+        import hashlib
+        import hmac
+        secret_key = settings.SECRET_KEY
+        expected_hash = hmac.new(secret_key.encode(), plain_password.encode(), hashlib.sha256).hexdigest()
+        if hashed_password == expected_hash:
+            return True
+    except Exception:
+        pass
+    # 尝试bcrypt验证
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except UnknownHashError:
+        pass
+    except Exception:
+        pass
+    # 明文验证（兼容性考虑）
+    return plain_password == hashed_password
+def get_password_hash(password: str) -> str:
+    """
+    生成密码哈希，使用简化版本确保兼容性
+    """
+    # 为了避免bcrypt兼容性问题，统一使用简化哈希
+    return simple_hash_password(password)
+def simple_hash_password(password: str) -> str:
+    """简化的密码哈希函数"""
+    import hashlib
+    import hmac
+    # 使用配置中的SECRET_KEY而不是硬编码字符串
+    secret_key = settings.SECRET_KEY
+    return hmac.new(secret_key.encode(), password.encode(), hashlib.sha256).hexdigest()
+def is_valid_password_format(hashed_password: str) -> bool:
+    """
+    检查密码哈希格式是否有效
+    """
+    try:
+        pwd_context.identify(hashed_password)
+        return True
+    except UnknownHashError:
+        return False
+def migrate_password_hash(plain_password: str, old_hashed_password: str) -> str:
+    """
+    将旧格式的密码哈希迁移到新格式
+    """
+    if verify_password(plain_password, old_hashed_password):
+        return get_password_hash(plain_password)
+    return old_hashed_password// ========== baby_growth_api\app\crud\baby.py ==========
+from sqlalchemy.orm import Session
+from app.crud.base import CRUDBase
+from app.models.baby import Baby
+from app.schemas.baby import BabyCreate, BabyUpdate
+class CRUDBaby(CRUDBase[Baby, BabyCreate, BabyUpdate]):
+    def get_multi_by_owner(
+        self, db: Session, *, owner_id: int, skip: int = 0, limit: int = 100
+    ) -> list[Baby]:
+        return (
+            db.query(self.model)
+            .filter(Baby.user_id == owner_id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    def create_with_owner(
+        self, db: Session, *, obj_in: BabyCreate, owner_id: int
+    ) -> Baby:
+        obj_in_data = obj_in.model_dump()
+        obj_in_data["user_id"] = owner_id
+        db_obj = self.model(**obj_in_data)
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+baby = CRUDBaby(Baby)// ========== baby_growth_api\app\crud\baby_photo.py ==========
+from sqlalchemy.orm import Session
+from app.crud.base import CRUDBase
+from app.models.baby_photo import BabyPhoto
+from app.schemas.baby_photo import PhotoCreate, PhotoUpdate
+class CRUDPhoto(CRUDBase[BabyPhoto, PhotoCreate, PhotoUpdate]):
+    def get_multi_by_baby(
+        self, db: Session, *, baby_id: int, skip: int = 0, limit: int = 100
+    ) -> list[BabyPhoto]:
+        return (
+            db.query(self.model)
+            .filter(BabyPhoto.baby_id == baby_id)
+            .order_by(BabyPhoto.photo_date.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    def create(
+        self, db: Session, *, obj_in: PhotoCreate
+    ) -> BabyPhoto:
+        obj_in_data = obj_in.model_dump()
+        db_obj = self.model(**obj_in_data)
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+photo = CRUDPhoto(BabyPhoto)
+// ========== baby_growth_api\app\crud\base.py ==========
+from typing import Any, Dict, Generic, List, Optional, Type, TypeVar, Union
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+from app.core.database import Base
+ModelType = TypeVar("ModelType", bound=Base)
+CreateSchemaType = TypeVar("CreateSchemaType", bound=BaseModel)
+UpdateSchemaType = TypeVar("UpdateSchemaType", bound=BaseModel)
+class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
+    def __init__(self, model: Type[ModelType]):
+        """
+        CRUD object with default methods to Create, Read, Update, Delete (CRUD).
+        **Parameters**
+        * `model`: A SQLAlchemy model class
+        * `schema`: A Pydantic model (schema) class
+        """
+        self.model = model
+    def get(self, db: Session, id: Any) -> Optional[ModelType]:
+        return db.query(self.model).filter(self.model.id == id).first()
+    def get_multi(
+        self, db: Session, *, skip: int = 0, limit: int = 100
+    ) -> List[ModelType]:
+        return db.query(self.model).offset(skip).limit(limit).all()
+    def get_multi_by_owner(
+        self, db: Session, *, owner_id: int, skip: int = 0, limit: int = 100
+    ) -> List[ModelType]:
+        return (
+            db.query(self.model)
+            .filter(self.model.user_id == owner_id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    def create(self, db: Session, *, obj_in: CreateSchemaType) -> ModelType:
+        obj_in_data = jsonable_encoder(obj_in)
+        db_obj = self.model(**obj_in_data)
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+    def create_with_owner(
+        self, db: Session, *, obj_in: CreateSchemaType, owner_id: int
+    ) -> ModelType:
+        obj_in_data = jsonable_encoder(obj_in)
+        obj_in_data["user_id"] = owner_id
+        db_obj = self.model(**obj_in_data)
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+    def update(
+        self,
+        db: Session,
+        *,
+        db_obj: ModelType,
+        obj_in: Union[UpdateSchemaType, Dict[str, Any]]
+    ) -> ModelType:
+        obj_data = jsonable_encoder(db_obj)
+        if isinstance(obj_in, dict):
+            update_data = obj_in
+        else:
+            update_data = obj_in.model_dump(exclude_unset=True)
+        for field in obj_data:
+            if field in update_data:
+                setattr(db_obj, field, update_data[field])
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+    def remove(self, db: Session, *, id: Any) -> ModelType:
+        obj = db.query(self.model).get(id)
+        db.delete(obj)
+        db.commit()
+        return obj// ========== baby_growth_api\app\crud\growth_record.py ==========
+from sqlalchemy.orm import Session
+from app.crud.base import CRUDBase
+from app.models.growth_record import GrowthRecord
+from app.schemas.growth_record import GrowthRecordCreate, GrowthRecordUpdate
+class CRUDGrowthRecord(CRUDBase[GrowthRecord, GrowthRecordCreate, GrowthRecordUpdate]):
+    def get_multi_by_baby(
+        self, db: Session, *, baby_id: int, skip: int = 0, limit: int = 100
+    ) -> list[GrowthRecord]:
+        return (
+            db.query(self.model)
+            .filter(GrowthRecord.baby_id == baby_id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    def create_with_baby(
+        self, db: Session, *, obj_in: GrowthRecordCreate, baby_id: int
+    ) -> GrowthRecord:
+        obj_in_data = obj_in.model_dump()
+        obj_in_data["baby_id"] = baby_id
+        db_obj = self.model(**obj_in_data)
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+growth_record = CRUDGrowthRecord(GrowthRecord)// ========== baby_growth_api\app\crud\user.py ==========
+from typing import Any, Dict, Optional, Union
+from sqlalchemy.orm import Session
+from sqlalchemy import and_
+from app.core.security import get_password_hash, verify_password, migrate_password_hash
+from app.crud.base import CRUDBase
+from app.models.user import User
+from app.schemas.user import UserCreate, UserUpdate
+class CRUDUser(CRUDBase[User, UserCreate, UserUpdate]):
+    def get_by_email(self, db: Session, *, email: str) -> Optional[User]:
+        return db.query(User).filter(User.email == email).first()
+    def get_by_username(self, db: Session, *, username: str) -> Optional[User]:
+        return db.query(User).filter(User.username == username).first()
+    def create(self, db: Session, *, obj_in: UserCreate) -> User:
+        db_obj = User(
+            email=obj_in.email,
+            username=obj_in.username,
+            hashed_password=get_password_hash(obj_in.password),
+            is_active=obj_in.is_active,
+            is_superuser=obj_in.is_superuser,
+        )
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+    def update(
+        self, db: Session, *, db_obj: User, obj_in: Union[UserUpdate, Dict[str, Any]]
+    ) -> User:
+        if isinstance(obj_in, dict):
+            update_data = obj_in
+        else:
+            update_data = obj_in.model_dump(exclude_unset=True)
+        if "password" in update_data:
+            hashed_password = get_password_hash(update_data["password"])
+            del update_data["password"]
+            update_data["hashed_password"] = hashed_password
+        return super().update(db, db_obj=db_obj, obj_in=update_data)
+    def authenticate(self, db: Session, *, username: str, password: str) -> Optional[User]:
+        user = self.get_by_username(db, username=username)
+        if not user:
+            return None
+        # 使用改进的密码验证逻辑
+        if verify_password(password, user.hashed_password):
+            # 如果验证成功且是旧格式，迁移到新格式
+            return user
+        return None
+    def migrate_user_password(self, db: Session, user: User, new_password: str) -> User:
+        """
+        迁移用户密码到新格式
+        """
+        if not user.hashed_password.startswith('$2b$'):  # 如果不是bcrypt格式
+            user.hashed_password = get_password_hash(new_password)
+            db.commit()
+            db.refresh(user)
+        return user
+    def is_active(self, user: User) -> bool:
+        return user.is_active
+    def is_superuser(self, user: User) -> bool:
+        return user.is_superuser
+user = CRUDUser(User)// ========== baby_growth_api\app\crud\vaccination.py ==========
+from sqlalchemy.orm import Session
+from app.crud.base import CRUDBase
+from app.models.vaccination import Vaccination
+from app.schemas.vaccination import VaccinationCreate, VaccinationUpdate
+class CRDVaccination(CRUDBase[Vaccination, VaccinationCreate, VaccinationUpdate]):
+    def get_multi_by_baby(
+        self, db: Session, *, baby_id: int, skip: int = 0, limit: int = 100
+    ) -> list[Vaccination]:
+        return (
+            db.query(self.model)
+            .filter(Vaccination.baby_id == baby_id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    def create_with_baby(
+        self, db: Session, *, obj_in: VaccinationCreate, baby_id: int
+    ) -> Vaccination:
+        obj_in_data = obj_in.model_dump()
+        obj_in_data["baby_id"] = baby_id
+        db_obj = self.model(**obj_in_data)
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj
+vaccination = CRDVaccination(Vaccination)// ========== baby_growth_api\app\crud\__init__.py ==========
+from .user import user
+from .baby import baby
+from .growth_record import growth_record
+from .vaccination import vaccination
+from .baby_photo import photo// ========== baby_growth_api\app\models\baby.py ==========
+from sqlalchemy import Boolean, Column, Integer, String, Date, DateTime, ForeignKey
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+class Baby(Base):
+    __tablename__ = "babies"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    birth_date = Column(Date, nullable=False)
+    gender = Column(String, nullable=False)
+    id_number = Column(String, nullable=True)
+    father_name = Column(String, nullable=True)
+    mother_name = Column(String, nullable=True)
+    avatar = Column(String, nullable=True)
+    blood_type = Column(String(10), nullable=True)
+    birth_height = Column(Integer, nullable=True)
+    birth_weight = Column(Integer, nullable=True)
+    allergy_info = Column(String(500), nullable=True)
+    notes = Column(String(1000), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    # Relationships
+    user = relationship("User", back_populates="babies")
+    growth_records = relationship("GrowthRecord", back_populates="baby")
+    vaccinations = relationship("Vaccination", back_populates="baby")
+    photos = relationship("BabyPhoto", back_populates="baby")// ========== baby_growth_api\app\models\baby_photo.py ==========
+from sqlalchemy import Boolean, Column, Integer, String, Text, Date, DateTime, ForeignKey
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+class BabyPhoto(Base):
+    __tablename__ = "baby_photos"
+    id = Column(Integer, primary_key=True, index=True)
+    baby_id = Column(Integer, ForeignKey("babies.id"), nullable=False)
+    title = Column(String, nullable=True)
+    description = Column(Text, nullable=True)
+    file_path = Column(String, nullable=False)
+    photo_date = Column(Date, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    baby = relationship("Baby", back_populates="photos")
+// ========== baby_growth_api\app\models\growth_record.py ==========
+from sqlalchemy import Boolean, Column, Integer, String, Text, Date, DateTime, ForeignKey
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+class GrowthRecord(Base):
+    __tablename__ = "growth_records"
+    id = Column(Integer, primary_key=True, index=True)
+    baby_id = Column(Integer, ForeignKey("babies.id"), nullable=False)
+    record_type = Column(String, nullable=False)  # 身高/体重/疫苗/里程碑/日记
+    value = Column(String, nullable=True)
+    unit = Column(String, nullable=True)
+    record_date = Column(Date, nullable=False)
+    notes = Column(Text, nullable=True)
+    photo_path = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    # Relationships
+    baby = relationship("Baby", back_populates="growth_records")// ========== baby_growth_api\app\models\user.py ==========
+from sqlalchemy import Boolean, Column, Integer, String, DateTime
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+class User(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, nullable=False)
+    email = Column(String, unique=True, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    is_active = Column(Boolean, default=True)
+    is_superuser = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_login = Column(DateTime(timezone=True), nullable=True)
+    # Relationships
+    babies = relationship("Baby", back_populates="user")// ========== baby_growth_api\app\models\vaccination.py ==========
+from sqlalchemy import Boolean, Column, Integer, String, Date, DateTime, Text, ForeignKey
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+class Vaccination(Base):
+    __tablename__ = "vaccinations"
+    id = Column(Integer, primary_key=True, index=True)
+    baby_id = Column(Integer, ForeignKey("babies.id"), nullable=False)
+    vaccine_name = Column(String, nullable=False)
+    vaccine_date = Column(Date, nullable=False)
+    next_due_date = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    # Relationships
+    baby = relationship("Baby", back_populates="vaccinations")// ========== baby_growth_api\app\models\__init__.py ==========
+from .user import User
+from .baby import Baby
+from .growth_record import GrowthRecord
+from .vaccination import Vaccination
+from .baby_photo import BabyPhoto
+__all__ = ["User", "Baby", "GrowthRecord", "Vaccination", "BabyPhoto"]// ========== baby_growth_api\app\schemas\baby.py ==========
+from datetime import date, datetime
+from typing import Optional
+from pydantic import BaseModel, ConfigDict, field_validator
+from app.utils.age_calculator import calculate_age_from_birth_date
+class BabyBase(BaseModel):
+    name: str
+    birth_date: date
+    gender: str
+    id_number: Optional[str] = None
+    father_name: Optional[str] = None
+    mother_name: Optional[str] = None
+    avatar: Optional[str] = None
+    blood_type: Optional[str] = None
+    birth_height: Optional[int] = None
+    birth_weight: Optional[int] = None
+    allergy_info: Optional[str] = None
+    notes: Optional[str] = None
+class BabyCreate(BabyBase):
+    pass
+class BabyUpdate(BaseModel):
+    name: Optional[str] = None
+    birth_date: Optional[date] = None
+    gender: Optional[str] = None
+    id_number: Optional[str] = None
+    father_name: Optional[str] = None
+    mother_name: Optional[str] = None
+    avatar: Optional[str] = None
+    blood_type: Optional[str] = None
+    birth_height: Optional[int] = None
+    birth_weight: Optional[int] = None
+    allergy_info: Optional[str] = None
+    notes: Optional[str] = None
+class BabyInDBBase(BabyBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    created_at: datetime
+    updated_at: datetime
+    @field_validator('created_at', 'updated_at', 'birth_date', mode='before')
+    @classmethod
+    def parse_dates(cls, v):
+        if v is None:
+            return v
+        return v
+class Baby(BabyInDBBase):
+    age_months: int = 0
+    age_display: str = ""
+    model_config = ConfigDict(from_attributes=True)
+    @field_validator('birth_date', mode='before')
+    @classmethod
+    def validate_birth_date(cls, v):
+        if hasattr(v, 'year'):
+            return date(v.year, v.month, v.day)
+        return v
+    @field_validator('created_at', 'updated_at', mode='before')
+    @classmethod
+    def parse_datetime_fields(cls, v):
+        if v is None:
+            return v
+        if hasattr(v, 'year'):
+            return datetime(v.year, v.month, v.day, v.hour, v.minute, v.second, v.microsecond, tzinfo=v.tzinfo if hasattr(v, 'tzinfo') else None)
+        return v
+    @classmethod
+    def from_orm(cls, obj):
+        age_months, age_display = calculate_age_from_birth_date(obj.birth_date)
+        data = {
+            **obj.__dict__,
+            'age_months': age_months,
+            'age_display': age_display
+        }
+        return cls(**data)
+class BabyInDB(BabyInDBBase):
+    pass// ========== baby_growth_api\app\schemas\baby_photo.py ==========
+from datetime import date, datetime
+from typing import Optional
+from pydantic import BaseModel, ConfigDict, field_validator
+class PhotoBase(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    file_path: str
+    photo_date: date
+    @field_validator('photo_date', mode='before')
+    @classmethod
+    def parse_photo_date(cls, v):
+        if isinstance(v, str):
+            return date.fromisoformat(v)
+        return v
+class PhotoCreate(PhotoBase):
+    baby_id: int
+class PhotoUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    photo_date: Optional[date] = None
+class PhotoInDBBase(PhotoBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    baby_id: int
+    created_at: datetime
+    updated_at: datetime
+class Photo(PhotoInDBBase):
+    pass
+class PhotoInDB(PhotoInDBBase):
+    pass
+// ========== baby_growth_api\app\schemas\growth_record.py ==========
+from datetime import date, datetime
+from typing import Optional
+from pydantic import BaseModel, ConfigDict
+class GrowthRecordBase(BaseModel):
+    record_type: str  # 身高/体重/疫苗/里程碑/日记
+    value: Optional[str] = None
+    unit: Optional[str] = None
+    record_date: date
+    notes: Optional[str] = None
+    photo_path: Optional[str] = None
+class GrowthRecordCreate(GrowthRecordBase):
+    baby_id: int
+class GrowthRecordUpdate(GrowthRecordBase):
+    record_type: Optional[str] = None
+    value: Optional[str] = None
+    unit: Optional[str] = None
+    record_date: Optional[date] = None
+    notes: Optional[str] = None
+    photo_path: Optional[str] = None
+class GrowthRecordInDBBase(GrowthRecordBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    baby_id: int
+    created_at: datetime
+    updated_at: datetime
+class GrowthRecord(GrowthRecordInDBBase):
+    pass
+class GrowthRecordInDB(GrowthRecordInDBBase):
+    pass// ========== baby_growth_api\app\schemas\token.py ==========
+from typing import Optional
+from pydantic import BaseModel
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+class TokenData(BaseModel):
+    username: Optional[str] = None// ========== baby_growth_api\app\schemas\user.py ==========
+from typing import Optional
+from datetime import datetime
+from pydantic import BaseModel, EmailStr, ConfigDict
+class UserBase(BaseModel):
+    email: EmailStr
+    username: str
+    is_active: Optional[bool] = True
+    is_superuser: Optional[bool] = False
+class UserCreate(UserBase):
+    password: str
+class UserUpdate(UserBase):
+    email: Optional[EmailStr] = None
+    username: Optional[str] = None
+    password: Optional[str] = None
+    is_active: Optional[bool] = None
+    is_superuser: Optional[bool] = None
+class UserInDBBase(UserBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+    last_login: Optional[datetime] = None
+class User(UserInDBBase):
+    pass
+class UserInDB(UserInDBBase):
+    hashed_password: str// ========== baby_growth_api\app\schemas\vaccination.py ==========
+from datetime import date, datetime
+from typing import Optional
+from pydantic import BaseModel, ConfigDict
+class VaccinationBase(BaseModel):
+    vaccine_name: str
+    vaccine_date: date
+    next_due_date: Optional[date] = None
+    notes: Optional[str] = None
+class VaccinationCreate(VaccinationBase):
+    baby_id: int
+class VaccinationUpdate(VaccinationBase):
+    vaccine_name: Optional[str] = None
+    vaccine_date: Optional[date] = None
+    next_due_date: Optional[date] = None
+    notes: Optional[str] = None
+class VaccinationInDBBase(VaccinationBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    baby_id: int
+    created_at: datetime
+    updated_at: datetime
+class Vaccination(VaccinationInDBBase):
+    pass
+class VaccinationInDB(VaccinationInDBBase):
+    pass// ========== baby_growth_api\app\schemas\__init__.py ==========
+from .user import User, UserCreate, UserInDB, UserUpdate
+from .baby import Baby, BabyCreate, BabyInDB, BabyUpdate
+from .growth_record import GrowthRecord, GrowthRecordCreate, GrowthRecordInDB, GrowthRecordUpdate
+from .vaccination import Vaccination, VaccinationCreate, VaccinationInDB, VaccinationUpdate
+from .baby_photo import Photo, PhotoCreate, PhotoInDB, PhotoUpdate
+from .token import Token, TokenData// ========== baby_growth_api\migrations\add_baby_fields.sql ==========
+ALTER TABLE babies ADD COLUMN blood_type VARCHAR(10);
+ALTER TABLE babies ADD COLUMN birth_height INTEGER;
+ALTER TABLE babies ADD COLUMN birth_weight INTEGER;
+ALTER TABLE babies ADD COLUMN allergy_info VARCHAR(500);
+ALTER TABLE babies ADD COLUMN notes VARCHAR(1000);
+// ========== baby_growth_api\scripts\init_db.py ==========
+import sys
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from app.core.config import settings
+from app.core.database import Base
+from app import crud, schemas
+from app.core.security import get_password_hash
+def init_db() -> None:
+    engine = create_engine(settings.SQLALCHEMY_DATABASE_URI)
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    db = SessionLocal()
+    try:
+        # 创建超级用户
+        user = crud.user.get_by_email(db, email=settings.FIRST_SUPERUSER)
+        if not user:
+            user_in = schemas.UserCreate(
+                email=settings.FIRST_SUPERUSER,
+                username="admin",
+                password=settings.FIRST_SUPERUSER_PASSWORD,
+                is_superuser=True,
+            )
+            user = crud.user.create(db, obj_in=user_in)
+            print(f"Created super user: {user.email}")
+        else:
+            print(f"Super user already exists: {user.email}")
+    finally:
+        db.close()
+if __name__ == "__main__":
+    init_db()// ========== baby_growth_api\scripts\test_postgres.py ==========
+#!/usr/bin/env python3
+"""Test PostgreSQL connection for baby growth API"""
+import os
+import sys
+# Add parent directory to path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+from app.core.config import settings
+def test_postgresql_connection():
+    """Test connection to PostgreSQL database"""
+    print(f"Testing connection to: {settings.SQLALCHEMY_DATABASE_URI}")
+    try:
+        # Create engine
+        engine = create_engine(settings.SQLALCHEMY_DATABASE_URI)
+        # Test connection
+        with engine.connect() as connection:
+            result = connection.execute(text("SELECT 1"))
+            print("[OK] Successfully connected to PostgreSQL!")
+            print(f"   Database URL: {settings.SQLALCHEMY_DATABASE_URI}")
+            return True
+    except OperationalError as e:
+        print("[ERROR] Failed to connect to PostgreSQL")
+        print(f"   Error: {e}")
+        print("\nPlease make sure:")
+        print("1. PostgreSQL is installed and running")
+        print("2. Database 'baby_growth' exists")
+        print("3. User 'postgres' with password 'postgres' has access")
+        print("\nTo create the database, run:")
+        print("   createdb -U postgres baby_growth")
+        return False
+    except Exception as e:
+        print(f"[ERROR] Unexpected error: {e}")
+        return False
+if __name__ == "__main__":
+    success = test_postgresql_connection()
+    sys.exit(0 if success else 1)
+// ========== baby_growth_frontend\vue.config.js ==========
+module.exports = {
+  devServer: {
+    port: 8080,
+    client: {
+      overlay: {
+        errors: true,
+        // 屏蔽特定的运行时警告
+        runtimeErrors: (error) => {
+          const ignoreMessages = [
+            'ResizeObserver loop completed with undelivered notifications',
+            'ResizeObserver loop limit exceeded'
+          ]
+          // 如果错误信息在忽略列表中，返回 false 不显示覆盖层
+          return !ignoreMessages.some(msg => error.message.includes(msg))
+      }
+    }
+    },
+    historyApiFallback: true
+  }
+}
+// ========== baby_growth_frontend\src\App.vue ==========
+<template>
+  <div id="app">
+    <router-view />
+  </div>
+</template>
+<script setup lang="ts">
+// App component
+</script>
+<style>
+#app {
+  font-family: Avenir, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: #2c3e50;
+}
+</style>\end{Verbatim}
+
+\end{document}
